@@ -1,0 +1,16 @@
+# 构建产物
+bin/
+obj/
+*.user
+*.suo
+.vs/
+
+# 部署/备份文件
+*.bak
+*.bak-*
+*.bak.*
+
+# 运行时生成
+data/
+*.log
+LogOutput.log

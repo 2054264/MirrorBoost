@@ -1,0 +1,586 @@
+﻿using System;
+using System.Collections.Generic;
+using HarmonyLib;
+
+namespace MirrorBoost;
+
+/* ---------------- 回合与倍率状态 ---------------- */
+
+/// <summary>
+/// 统一倍率：所有效果都是「每回合 ×2」累积。
+/// 第 1 回合 ×2、第 2 回合 ×4、第 3 回合 ×8 …… 即倍率 = 2^回合数。
+/// 战斗开始时归零（倍率 1，未生效），每回合开始前 +1。
+/// </summary>
+internal static class BoostRound
+{
+    private const int MaxExponent = 20;   // 2^20 ≈ 104 万倍，防 int 溢出
+    private const int MaxAdder = 100000000; // 加值上限，避免游戏内后续运算溢出
+
+    private static int _round;
+    private static IntPtr _battlePtr = IntPtr.Zero;
+    private static bool _needsReset = true;
+    private static DateTime _lastRoundAt = DateTime.MinValue;
+    private const double StaleBattleSeconds = 120d;
+
+    internal static int Round => _round;
+
+    /// <summary>
+    /// 判定是否换了一场战斗：
+    /// 1) 战斗对象实例指针变化；2) 距上次回合开始超过 120 秒（结算/换场/挂机后重进）。
+    /// 注意 OnBattleStart_Model / OnBattleEnd_Model 是回合级事件，每回合成对触发，不能用作边界。
+    /// </summary>
+    internal static void TouchBattle(IntPtr ptr)
+    {
+        if (ptr == IntPtr.Zero) return;
+        bool changed = ptr != _battlePtr;
+        bool stale = _lastRoundAt != DateTime.MinValue
+                     && (DateTime.UtcNow - _lastRoundAt).TotalSeconds > StaleBattleSeconds;
+        if (changed || stale)
+        {
+            _battlePtr = ptr;
+            _needsReset = true;
+        }
+    }
+
+    internal static void MarkRoundStart()
+    {
+        _lastRoundAt = DateTime.UtcNow;
+    }
+
+    internal static void EnsureBattle()
+    {
+        if (_needsReset)
+        {
+            _round = 0;
+            _needsReset = false;
+        }
+    }
+
+    internal static void BeginBattle()
+    {
+        _round = 0;
+        _needsReset = false;
+    }
+
+    internal static void MarkBattleEnded()
+    {
+        _needsReset = true;
+    }
+
+    internal static void NextRound()
+    {
+        if (_round < MaxExponent) _round++;
+    }
+
+    /// <summary>当前倍率：2^round</summary>
+    internal static long Multiply => 1L << _round;
+
+    /// <summary>把基数按当前倍率放大后返回加值（倍率 1 时返回 0）</summary>
+    internal static int Adder(int baseValue)
+    {
+        if (_round <= 0 || baseValue == 0) return 0;
+        long add = (long)baseValue * (Multiply - 1L);
+        if (add > MaxAdder) add = MaxAdder;
+        else if (add < -MaxAdder) add = -MaxAdder;
+        return (int)add;
+    }
+}
+
+/// <summary>诊断日志：每个 tag 最多输出若干条，用于确认补丁是否真的被调用。</summary>
+internal static class Diag
+{
+    private const int MaxPerTag = 80;
+    private static readonly object Gate = new object();
+    private static readonly Dictionary<string, int> Counts = new Dictionary<string, int>(StringComparer.Ordinal);
+
+    internal static void Log(string tag, string msg)
+    {
+        bool allow;
+        lock (Gate)
+        {
+            Counts.TryGetValue(tag, out int n);
+            allow = n < MaxPerTag;
+            if (allow) Counts[tag] = n + 1;
+        }
+        if (allow) Plugin.Logger?.LogInfo($"[MirrorBoost][{tag}] {DateTime.Now:HH:mm:ss.fff} {msg}");
+    }
+}
+
+internal static class BoostUtil
+{
+    /// <summary>取行动所属单位的阵营（0=玩家方 1=敌方），失败返回 null</summary>
+    internal static int? FactionOf(BattleActionModel action)
+    {
+        try
+        {
+            if (action == null) return null;
+            var unit = action.Model;
+            if (unit == null) return null;
+            return (int)unit.Faction;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>取战斗单位的 unitID（UnitStaticData.id），失败返回 -1</summary>
+    internal static int UnitIdOf(BattleUnitModel unit)
+    {
+        try
+        {
+            if (unit == null) return -1;
+            var ud = unit.UnitDataModel;
+            if (ud == null) return -1;
+            var info = ud._classInfo;
+            if (info == null) return -1;
+            return info.id;
+        }
+        catch
+        {
+            return -1;
+        }
+    }
+
+    /// <summary>取行动所属单位的 unitID，失败返回 -1</summary>
+    internal static int UnitIdOf(BattleActionModel action)
+    {
+        try
+        {
+            if (action == null) return -1;
+            return UnitIdOf(action.Model);
+        }
+        catch
+        {
+            return -1;
+        }
+    }
+
+    /// <summary>带来源说明的阵营判定，便于诊断</summary>
+    internal static string Describe(BattleActionModel action)
+    {
+        try
+        {
+            if (action == null) return "action=null";
+            var unit = action.Model;
+            if (unit == null) return "unit=null";
+            return $"faction={(int)unit.Faction} uid={UnitIdOf(unit)}";
+        }
+        catch (Exception ex)
+        {
+            return "err:" + ex.GetType().Name;
+        }
+    }
+
+    internal static bool Match(BattleActionModel action, string effect)
+    {
+        var f = FactionOf(action);
+        if (!f.HasValue) return false;
+        // 挑战模式：效果作用到反方向阵营，白名单也跟着反（我方单位的倍率改查敌方名单）
+        int ef = BoostConfig.FlipFaction(f.Value);
+        if (!BoostConfig.Has(ef, effect)) return false;
+        // 生效单位白名单：玩家方看人格名单，敌方看敌方名单，名单为空表示全体生效（按名字判定）
+        var name = NameOf(action.Model);
+        if (!BoostConfig.Allowed(ef, name)) return false;
+        return true;
+    }
+
+    /// <summary>单位是否命中生效白名单（白名单为空=全部命中）</summary>
+    internal static bool PersonPass(BattleUnitModel unit, int faction)
+    {
+        return BoostConfig.Allowed(faction, NameOf(unit));
+    }
+
+    /// <summary>单位显示名，取不到时回退 unitId</summary>
+    internal static string NameOf(BattleUnitModel unit)
+    {
+        try
+        {
+            if (unit == null) return "";
+            string n = unit.GetName();
+            return string.IsNullOrEmpty(n) ? "" : n;
+        }
+        catch
+        {
+            return "";
+        }
+    }
+}
+
+/* ---------------- 硬币威力：每回合 ×2 ---------------- */
+
+[HarmonyPatch(typeof(SkillModel), "GetCoinScaleAdder",
+    new Type[] { typeof(BattleActionModel), typeof(CoinModel), typeof(BattleActionModel) })]
+internal static class Patch_CoinScaleAdder
+{
+    private static void Postfix(SkillModel __instance, BattleActionModel action, ref int __result)
+    {
+        try
+        {
+            if (__instance == null) return;
+            int baseScale = 0;
+            int add = 0;
+            bool match = false;
+            try
+            {
+                baseScale = __instance.GetCoinScale();
+                match = BoostUtil.Match(action, BoostConfig.EffectCoin);
+                if (match) add = BoostRound.Adder(baseScale);
+            }
+            catch (Exception ex)
+            {
+                Diag.Log("coin.live.err", ex.GetType().Name + ":" + ex.Message);
+                return;
+            }
+            int before = __result;
+            if (add != 0) __result += add;
+            Diag.Log("coin.live", $"{BoostUtil.Describe(action)} match={match} round={BoostRound.Round} base={baseScale} add={add} {before}->{__result}");
+        }
+        catch { }
+    }
+}
+
+[HarmonyPatch(typeof(SkillModel), "GetExpectedCoinScaleAdder",
+    new Type[]
+    {
+        typeof(BattleActionModel), typeof(CoinModel), typeof(COIN_ROLL_TYPE), typeof(SinActionModel)
+    })]
+internal static class Patch_ExpectedCoinScaleAdder
+{
+    private static void Postfix(SkillModel __instance, BattleActionModel action, ref int __result)
+    {
+        try
+        {
+            if (__instance == null) return;
+            int baseScale = 0;
+            int add = 0;
+            bool match = false;
+            try
+            {
+                baseScale = __instance.GetCoinScale();
+                match = BoostUtil.Match(action, BoostConfig.EffectCoin);
+                if (match) add = BoostRound.Adder(baseScale);
+            }
+            catch (Exception ex)
+            {
+                Diag.Log("coin.expect.err", ex.GetType().Name + ":" + ex.Message);
+                return;
+            }
+            int before = __result;
+            if (add != 0) __result += add;
+            Diag.Log("coin.expect", $"{BoostUtil.Describe(action)} match={match} round={BoostRound.Round} base={baseScale} add={add} {before}->{__result}");
+        }
+        catch { }
+    }
+}
+
+/* ---------------- 基础威力：每回合 ×2 ---------------- */
+
+[HarmonyPatch(typeof(SkillModel), "GetSkillPowerAdder",
+    new Type[]
+    {
+        typeof(BattleActionModel), typeof(COIN_ROLL_TYPE),
+        typeof(Il2CppSystem.Collections.Generic.List<CoinModel>)
+    })]
+internal static class Patch_SkillPowerAdder
+{
+    private static void Postfix(SkillModel __instance, BattleActionModel action, ref int __result)
+    {
+        try
+        {
+            if (__instance == null) return;
+            int basePower = 0;
+            int add = 0;
+            bool match = false;
+            try
+            {
+                basePower = __instance.GetSkillDefaultPower();
+                match = BoostUtil.Match(action, BoostConfig.EffectPower);
+                if (match) add = BoostRound.Adder(basePower);
+            }
+            catch (Exception ex)
+            {
+                Diag.Log("power.live.err", ex.GetType().Name + ":" + ex.Message);
+                return;
+            }
+            int before = __result;
+            if (add != 0) __result += add;
+            Diag.Log("power.live", $"{BoostUtil.Describe(action)} match={match} round={BoostRound.Round} base={basePower} add={add} {before}->{__result}");
+        }
+        catch { }
+    }
+}
+
+[HarmonyPatch(typeof(SkillModel), "GetExpectedSkillPowerAdder",
+    new Type[] { typeof(BattleActionModel), typeof(COIN_ROLL_TYPE), typeof(SinActionModel) })]
+internal static class Patch_ExpectedSkillPowerAdder
+{
+    private static void Postfix(SkillModel __instance, BattleActionModel action, ref int __result)
+    {
+        try
+        {
+            if (__instance == null) return;
+            int basePower = 0;
+            int add = 0;
+            bool match = false;
+            try
+            {
+                basePower = __instance.GetSkillDefaultPower();
+                match = BoostUtil.Match(action, BoostConfig.EffectPower);
+                if (match) add = BoostRound.Adder(basePower);
+            }
+            catch (Exception ex)
+            {
+                Diag.Log("power.expect.err", ex.GetType().Name + ":" + ex.Message);
+                return;
+            }
+            int before = __result;
+            if (add != 0) __result += add;
+            Diag.Log("power.expect", $"{BoostUtil.Describe(action)} match={match} round={BoostRound.Round} base={basePower} add={add} {before}->{__result}");
+        }
+        catch { }
+    }
+}
+
+/* ---------------- 血量：每回合 ×2 ---------------- */
+
+internal static class HpApply
+{
+    private const int MaxHp = 1000000000;
+
+    internal static void ApplyBoth(BattleObjectManager manager)
+    {
+        if (manager == null) return;
+        ApplySide(manager, 0);
+        ApplySide(manager, 1);
+    }
+
+    private static void ApplySide(BattleObjectManager manager, int faction)
+    {
+        // 挑战模式：判定阵营与作用对象一起反向（faction 仍是实际被改血量的那一边）
+        int ef = BoostConfig.FlipFaction(faction);
+        if (!BoostConfig.Has(ef, BoostConfig.EffectHp)) return;
+        int done = 0;
+        try
+        {
+            var list = manager.GetAliveList(false, (UNIT_FACTION)faction);
+            if (list == null) return;
+            for (int i = 0; i < list.Count; i++)
+            {
+                BattleUnitModel unit = list[i];
+                if (unit == null) continue;
+                if (!BoostUtil.PersonPass(unit, ef)) continue;
+
+                var ud = unit.UnitDataModel;
+                if (ud == null) continue;
+                int current = ud._maxHp;
+                if (current <= 0 || current >= MaxHp) continue;
+
+                int hpBefore = -1;
+                try { hpBefore = unit.Hp; } catch { }
+
+                long target = (long)current * 2L;
+                if (target > MaxHp) target = MaxHp;
+                ud._maxHp = (int)target;
+
+                // 当前血量按同一比例翻倍：满血 1000、现在 700 → 上限 2000、当前 1400。
+                // 走 CharacterState.SetHp 直接改值，不触发治疗事件与回血动画。
+                int maxAfter = (int)target;
+                try
+                {
+                    var state = unit._state;
+                    if (state != null)
+                    {
+                        state.SetMaxHp(unit.MaxHp);   // 先抬上限
+                        maxAfter = unit.MaxHp;
+                        if (hpBefore > 0)
+                        {
+                            long want = (long)hpBefore * 2L;
+                            if (want > maxAfter) want = maxAfter;
+                            state.SetHp((int)want);   // 再同步当前血量
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Diag.Log("hp.state.err", ex.GetType().Name + ":" + ex.Message);
+                }
+                if (done == 0)
+                {
+                    int hpAfter = -1;
+                    try { hpAfter = unit.Hp; } catch { }
+                    Diag.Log("hp.trace", $"faction={faction} max {current}->{target} hp {hpBefore}->{hpAfter}");
+                }
+                done++;
+            }
+            if (done > 0)
+                Plugin.Logger?.LogInfo($"[MirrorBoost] 血量 ×2 生效 faction={faction} 回合={BoostRound.Round} 单位数={done}");
+        }
+        catch (Exception ex)
+        {
+            Plugin.Logger?.LogWarning($"[MirrorBoost] 血量 ×2 失败 faction={faction}: {ex.Message}");
+        }
+    }
+}
+
+[HarmonyPatch(typeof(BattleObjectManager), "OnBattleStart_Model",
+    new Type[] { typeof(BATTLE_EVENT_TIMING) })]
+internal static class Patch_OnBattleStartRound
+{
+    private static int _seen;
+
+    private static void Postfix(BattleObjectManager __instance)
+    {
+        // 只登记战斗实例，不再无条件清零（清零时机交给 OnRoundStart 前的 EnsureBattle）
+        try
+        {
+            IntPtr ptr = __instance != null ? __instance.Pointer : IntPtr.Zero;
+            BoostRound.TouchBattle(ptr);
+            BoostDot.RememberManager(__instance);
+            Patch_OnRoundStartRound.RememberPlayerPersons(__instance);
+            Patch_OnRoundStartRound.RememberEnemies(__instance);
+            _seen++;
+            Diag.Log("battle.start", $"第 {_seen} 次触发 ptr={(long)ptr} round={BoostRound.Round}");
+        }
+        catch { }
+    }
+}
+
+[HarmonyPatch(typeof(BattleObjectManager), "OnBattleEnd_Model",
+    new Type[] { typeof(BATTLE_EVENT_TIMING) })]
+internal static class Patch_OnBattleEndRound
+{
+    private static void Postfix(BattleObjectManager __instance)
+    {
+        // 实测 OnBattleEnd_Model / OnBattleStart_Model 是「回合战斗阶段」事件，每回合成对触发，
+        // 不能作为整场战斗边界，否则每回合都被清零、倍率永远停在 ×2。这里只记录，不清零。
+        try
+        {
+            IntPtr ptr = __instance != null ? __instance.Pointer : IntPtr.Zero;
+            Diag.Log("battle.end", $"ptr={(long)ptr} round={BoostRound.Round}");
+        }
+        catch { }
+    }
+}
+
+[HarmonyPatch(typeof(BattleObjectManager), "OnRoundStart_Model_Before",
+    new Type[] { typeof(BATTLE_EVENT_TIMING) })]
+internal static class Patch_OnRoundStartRound
+{
+    private static void Postfix(BattleObjectManager __instance)
+    {
+        try
+        {
+            IntPtr ptr = __instance != null ? __instance.Pointer : IntPtr.Zero;
+            BoostRound.TouchBattle(ptr);
+            BoostRound.EnsureBattle();
+            BoostRound.MarkRoundStart();
+        }
+        catch { }
+        BoostRound.NextRound();
+        BoostDot.RememberManager(__instance);
+        RememberPlayerPersons(__instance);
+        RememberEnemies(__instance);
+        HpApply.ApplyBoth(__instance);
+        BoostKeep.Apply(__instance);
+        Plugin.Logger?.LogInfo($"[MirrorBoost] 回合 {BoostRound.Round} 开始，当前倍率 ×{BoostRound.Multiply}");
+    }
+
+    /// <summary>把本场玩家方实际出战的人格记进名单，供配置台勾选</summary>
+    internal static void RememberPlayerPersons(BattleObjectManager manager)
+    {
+        RememberUnits(manager, 0);
+    }
+
+    /// <summary>记录本场敌方实际出战单位，供配置台勾选（只强化某个 boss 时用）</summary>
+    internal static void RememberEnemies(BattleObjectManager manager)
+    {
+        RememberUnits(manager, 1);
+    }
+
+    private static void RememberUnits(BattleObjectManager manager, int faction)
+    {
+        try
+        {
+            if (manager == null) return;
+            var list = manager.GetAliveList(false, (UNIT_FACTION)faction);
+            if (list == null) return;
+            for (int i = 0; i < list.Count; i++)
+            {
+                var unit = list[i];
+                if (unit == null) continue;
+                BoostDot.RememberOwner(unit);
+                int uid = BoostUtil.UnitIdOf(unit);
+                if (uid <= 0) continue;
+                bool boss = faction != 0 && BoostDot.IsBoss(unit);
+                BoostConfig.RecordSeen(faction, uid, BoostUtil.NameOf(unit), boss);
+            }
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("person.track.err", ex.GetType().Name + ":" + ex.Message);
+        }
+    }
+}
+
+/* ---------------- 对面伤害弱化 ---------------- */
+
+/// <summary>
+/// 我方挨打时按百分比削减伤害：攻击方是敌方才生效，攻击方属于 BOSS 时走 BOSS 档。
+/// 配置 weak.foe / weak.boss = 伤害保留百分比（100=不变，30=只吃 30% 伤害，-1=不干预）。
+/// 同一枚硬币的同一次结果只处理一次，避免多次结算被连续削。
+/// </summary>
+[HarmonyPatch]
+internal static class Patch_ChangeTakeDamage
+{
+    private const int SeenCap = 4096;
+    private static readonly object SeenGate = new object();
+    private static readonly Dictionary<string, byte> Seen = new Dictionary<string, byte>(StringComparer.Ordinal);
+
+    private static System.Reflection.MethodBase TargetMethod()
+    {
+        return AccessTools.Method(typeof(BattleUnitModel), "ChangeTakeDamage");
+    }
+
+    private static void Postfix(BattleUnitModel __instance, BattleActionModel attackActionOrNull,
+        CoinModel coinOrNull, int resultDmg, ref int __result)
+    {
+        try
+        {
+            if (__result <= 0) return;
+            if (__instance == null || attackActionOrNull == null) return;
+            if ((int)__instance.Faction != 0) return;              // 只削我方挨的伤害
+
+            BattleUnitModel attacker = null;
+            try { attacker = attackActionOrNull.Model; } catch { attacker = null; }
+            if (attacker == null) return;
+            if ((int)attacker.Faction == 0) return;                // 我方打出去的不动
+
+            int uid = BoostUtil.UnitIdOf(attacker);
+            if (!BoostConfig.FoeAllowed(BoostUtil.NameOf(attacker))) return;
+
+            bool isBoss = BoostDot.IsBoss(attacker) && BoostConfig.BossAllowed(BoostUtil.NameOf(attacker));
+            int tier = isBoss ? BoostConfig.TierBoss : BoostConfig.TierFoe;
+            int pct = BoostConfig.WeakOf(tier);
+            if (pct < 0 || pct >= 100) return;
+
+            long coinPtr = 0;
+            try { if (coinOrNull != null) coinPtr = (long)coinOrNull.Pointer; } catch { coinPtr = 0; }
+            string key = (long)attacker.Pointer + "|" + (long)__instance.Pointer + "|" + coinPtr + "|" + resultDmg;
+            lock (SeenGate)
+            {
+                if (Seen.ContainsKey(key)) return;
+                if (Seen.Count > SeenCap) Seen.Clear();
+                Seen[key] = 1;
+            }
+
+            int before = __result;
+            long after = (long)before * pct / 100L;
+            if (after < 0) after = 0;
+            if (after >= before) return;
+            __result = (int)after;
+            Diag.Log("weak.take", $"atk uid={uid} boss={isBoss} {before}->{after} 保留{pct}%");
+        }
+        catch { }
+    }
+}
