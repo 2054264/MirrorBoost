@@ -32,6 +32,9 @@ internal static class PassiveOwner
     private static int _revision;
     private static string _note = "";
 
+    /* 建表诊断计数：配置台 note 里直接带出去，一眼能看出归属表为什么是空的 */
+    private static int _stTables, _stUnits, _stListNull, _stSetNull, _stSetOk, _stIds, _stErr;
+
     internal static int Revision { get { lock (Gate) { return _revision; } } }
 
     internal static string Note { get { lock (Gate) { return _note ?? ""; } } }
@@ -49,11 +52,27 @@ internal static class PassiveOwner
         lock (Gate) { _map = null; _note = ""; }
     }
 
+    /// <summary>主线程预热：战斗开始时静态数据表一定就绪，避免第一次建表落在 HTTP 线程上拿到空表。</summary>
+    internal static void WarmIfNeeded()
+    {
+        try
+        {
+            bool need;
+            lock (Gate) need = _map == null;
+            if (need) Rebuild();
+        }
+        catch (Exception ex)
+        {
+            Diag.Log("owner.warm.err", ex.GetType().Name + ":" + ex.Message);
+        }
+    }
+
     internal static void Rebuild()
     {
         var map = new Dictionary<int, List<Owner>>();
         string note = "";
         bool ready = false;
+        _stTables = _stUnits = _stListNull = _stSetNull = _stSetOk = _stErr = 0;
         try
         {
             StaticDataManager sdm = Singleton<StaticDataManager>.Instance;
@@ -78,7 +97,9 @@ internal static class PassiveOwner
                 try { Scan(sdm.EnemyUnitList.GetList(), KindEnemy, map); }
                 catch (Exception ex) { Diag.Log("owner.enemy.err", ex.GetType().Name + ":" + ex.Message); }
 
-                note = "归属表 " + map.Count + " 条";
+                note = "归属表 " + map.Count + " 条（表" + _stTables + " 单位" + _stUnits
+                    + " 列表空" + _stListNull + " set空" + _stSetNull + " set有" + _stSetOk
+                    + " 带被动单位" + _stIds + " 错" + _stErr + "）";
             }
         }
         catch (Exception ex)
@@ -90,25 +111,29 @@ internal static class PassiveOwner
 
         lock (Gate)
         {
-            /* 静态数据没就绪就别缓存空表，下次请求重试 */
-            _map = ready ? map : null;
+            /* 静态数据没就绪、或者扫出来一条都没有（说明表还没 populate），就别缓存空表，下次重试 */
+            _map = (ready && map.Count > 0) ? map : null;
             _revision++;
             _note = note;
         }
         if (ready)
-            Plugin.Logger?.LogInfo($"[MirrorBoost] 被动归属表 v{_revision}：{map.Count} 条被动有来源");
+            Plugin.Logger?.LogInfo($"[MirrorBoost] 被动归属表 v{_revision}：{map.Count} 条被动有来源（{note}）");
     }
 
     private static void Scan<T>(Il2CppSystem.Collections.Generic.List<T> arr, int kind,
         Dictionary<int, List<Owner>> map) where T : UnitStaticData
     {
-        if (arr == null) return;
+        _stTables++;
+        if (arr == null) { _stListNull++; return; }
         int n;
-        try { n = arr.Count; } catch { return; }
+        try { n = arr.Count; }
+        catch (Exception ex) { _stErr++; Diag.Log("owner.count.err", kind + ":" + ex.GetType().Name + ":" + ex.Message); return; }
+        _stUnits += n;
         for (int i = 0; i < n; i++)
         {
             UnitStaticData d = null;
-            try { d = arr[i]; } catch { continue; }
+            try { d = arr[i]; }
+            catch (Exception ex) { _stErr++; Diag.Log("owner.item.err", kind + "/" + i + ":" + ex.GetType().Name + ":" + ex.Message); continue; }
             if (d == null) continue;
 
             string name = "";
@@ -121,31 +146,37 @@ internal static class PassiveOwner
             name = Flat(name);
 
             PassiveSetInfo set = null;
-            try { set = d.passiveSet; } catch { continue; }
-            if (set == null) continue;
+            try { set = d.passiveSet; }
+            catch (Exception ex) { _stErr++; Diag.Log("owner.set.err", name + ":" + ex.GetType().Name + ":" + ex.Message); continue; }
+            if (set == null) { _stSetNull++; continue; }
+            _stSetOk++;
 
-            try { Take(set.passiveIdList, kind, name, map); } catch { }
+            int ids = 0;
+            try { ids = Take(set.passiveIdList, kind, name, map); } catch (Exception ex) { _stErr++; Diag.Log("owner.take.err", name + ":" + ex.GetType().Name + ":" + ex.Message); }
             /* 支援人格的支援被动也挂在这份 set 上 */
-            try { Take(set.supportPassiveIdList, kind, name, map); } catch { }
+            try { ids += Take(set.supportPassiveIdList, kind, name, map); } catch (Exception ex) { _stErr++; Diag.Log("owner.takeSup.err", name + ":" + ex.GetType().Name + ":" + ex.Message); }
+            if (ids > 0) _stIds++;
         }
     }
 
-    private static void Take(Il2CppSystem.Collections.Generic.List<int> ids, int kind, string name,
+    private static int Take(Il2CppSystem.Collections.Generic.List<int> ids, int kind, string name,
         Dictionary<int, List<Owner>> map)
     {
-        if (ids == null) return;
+        if (ids == null) return 0;
         int n;
-        try { n = ids.Count; } catch { return; }
+        try { n = ids.Count; } catch { return 0; }
+        int added = 0;
         for (int i = 0; i < n; i++)
         {
             int id;
             try { id = ids[i]; } catch { continue; }
             if (id <= 0) continue;
-            AddOwner(map, id, name, kind);
+            if (AddOwner(map, id, name, kind)) added++;
         }
+        return added;
     }
 
-    private static void AddOwner(Dictionary<int, List<Owner>> map, int passiveId, string name, int kind)
+    private static bool AddOwner(Dictionary<int, List<Owner>> map, int passiveId, string name, int kind)
     {
         List<Owner> list;
         if (!map.TryGetValue(passiveId, out list))
@@ -155,10 +186,11 @@ internal static class PassiveOwner
         }
         for (int i = 0; i < list.Count; i++)
         {
-            if (list[i].Kind == kind && string.Equals(list[i].Name, name, StringComparison.Ordinal)) return;
+            if (list[i].Kind == kind && string.Equals(list[i].Name, name, StringComparison.Ordinal)) return false;
         }
-        if (list.Count >= MaxOwnerPerPassive) return;
+        if (list.Count >= MaxOwnerPerPassive) return false;
         list.Add(new Owner { Name = name, Kind = kind });
+        return true;
     }
 
     private static string Flat(string s)

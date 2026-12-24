@@ -92,14 +92,56 @@ internal static class Diag
     private const int MaxPerTag = 200;
     private static readonly object Gate = new object();
     private static readonly Dictionary<string, int> Counts = new Dictionary<string, int>(StringComparer.Ordinal);
+    private static readonly Dictionary<string, int> Hits = new Dictionary<string, int>(StringComparer.Ordinal);
 
-    internal static void Log(string tag, string msg)
+    internal static void Log(string tag, string msg) => LogCore(tag, MaxPerTag, msg);
+
+    /// <summary>采样日志：仅当 hit 为真时输出，每 tag 最多 maxPerTag 条；未命中只累计，每 200 次调用打一条汇总。</summary>
+    internal static void LogHit(string tag, bool hit, Func<string> msg, int maxPerTag = 20)
+    {
+        int total, logged;
+        bool allow = false, summary = false;
+        lock (Gate)
+        {
+            Hits.TryGetValue(tag, out total);
+            total += 1;
+            Hits[tag] = total;
+            Counts.TryGetValue(tag, out logged);
+            if (hit && logged < maxPerTag)
+            {
+                logged += 1;
+                Counts[tag] = logged;
+                allow = true;
+            }
+            else if (!hit && total % 200 == 0)
+            {
+                summary = true;
+            }
+        }
+        if (allow)
+        {
+            string text;
+            try { text = msg(); } catch { text = "<msg-error>"; }
+            Plugin.Logger?.LogInfo($"[MirrorBoost][{tag}] {DateTime.Now:HH:mm:ss.fff} {text}");
+        }
+        else if (summary)
+        {
+            Plugin.Logger?.LogInfo($"[MirrorBoost][{tag}.skip] {DateTime.Now:HH:mm:ss.fff} 累计 {total} 次调用，命中 {CountOf(tag)} 次（明细仅记前 {maxPerTag} 条）");
+        }
+    }
+
+    private static int CountOf(string tag)
+    {
+        lock (Gate) { Counts.TryGetValue(tag, out int n); return n; }
+    }
+
+    private static void LogCore(string tag, int maxPerTag, string msg)
     {
         bool allow;
         lock (Gate)
         {
             Counts.TryGetValue(tag, out int n);
-            allow = n < MaxPerTag;
+            allow = n < maxPerTag;
             if (allow) Counts[tag] = n + 1;
         }
         if (allow) Plugin.Logger?.LogInfo($"[MirrorBoost][{tag}] {DateTime.Now:HH:mm:ss.fff} {msg}");
@@ -249,7 +291,9 @@ internal static class Patch_CoinScaleAdder
             }
             int before = __result;
             if (add != 0) __result += add;
-            Diag.Log("coin.live", $"{BoostUtil.Describe(action)} match={match} round={BoostRound.Round} base={baseScale} add={add} {before}->{__result}");
+            int after = __result;
+            Diag.LogHit("coin.live", add != 0, () =>
+                $"{BoostUtil.Describe(action)} match={match} round={BoostRound.Round} base={baseScale} add={add} {before}->{after}");
         }
         catch { }
     }
@@ -283,7 +327,9 @@ internal static class Patch_ExpectedCoinScaleAdder
             }
             int before = __result;
             if (add != 0) __result += add;
-            Diag.Log("coin.expect", $"{BoostUtil.Describe(action)} match={match} round={BoostRound.Round} base={baseScale} add={add} {before}->{__result}");
+            int after = __result;
+            Diag.LogHit("coin.expect", add != 0, () =>
+                $"{BoostUtil.Describe(action)} match={match} round={BoostRound.Round} base={baseScale} add={add} {before}->{after}");
         }
         catch { }
     }
@@ -320,7 +366,9 @@ internal static class Patch_SkillPowerAdder
             }
             int before = __result;
             if (add != 0) __result += add;
-            Diag.Log("power.live", $"{BoostUtil.Describe(action)} match={match} round={BoostRound.Round} base={basePower} add={add} {before}->{__result}");
+            int after = __result;
+            Diag.LogHit("power.live", add != 0, () =>
+                $"{BoostUtil.Describe(action)} match={match} round={BoostRound.Round} base={basePower} add={add} {before}->{after}");
         }
         catch { }
     }
@@ -351,7 +399,10 @@ internal static class Patch_ExpectedSkillPowerAdder
             }
             int before = __result;
             if (add != 0) __result += add;
-            Diag.Log("power.expect", $"{BoostUtil.Describe(action)} match={match} round={BoostRound.Round} base={basePower} add={add} {before}->{__result}");
+            int after = __result;
+            // 只在真正加成才记明细（每 tag 上限 20 条），未命中仅累计，避免刷屏
+            Diag.LogHit("power.expect", add != 0, () =>
+                $"{BoostUtil.Describe(action)} match={match} round={BoostRound.Round} base={basePower} add={add} {before}->{after}");
         }
         catch { }
     }
@@ -494,6 +545,8 @@ internal static class Patch_OnRoundStartRound
         catch { }
         BoostRound.NextRound();
         BoostDot.RememberManager(__instance);
+        /* 主线程预热被动归属表：HTTP 线程首次建表可能拿到未就绪的静态数据，导致归属表 0 条 */
+        PassiveOwner.WarmIfNeeded();
         RememberPlayerPersons(__instance);
         RememberEnemies(__instance);
         HpApply.ApplyBoth(__instance);

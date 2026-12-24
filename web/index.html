@@ -4246,8 +4246,10 @@ function asgPassiveRow(it){
 
   const nm = document.createElement('div');
   nm.className = 'bname';
+  /* 有确定归属（人格 / BOSS / 杂兵）就不用再拿 Lang 分片名充数，Passive-a1c971 这种没有信息量 */
+  const _hasOwn = !!(it.per || it.abn || it.foe);
   nm.innerHTML = '<div class="t">' + esc(it.name) + '</div><div class="s">#' + esc(it.id)
-    + (it.src ? (' · ' + esc(it.src)) : '') + '</div>';
+    + ((it.src && !_hasOwn) ? (' · <span style="opacity:.55">Lang: ' + esc(it.src) + '</span>') : '') + '</div>';
   if(it.desc) nm.title = it.desc;
   /* 效果说明：默认收起，展开状态按 ID 记，重建列表不会回缩 */
   if(it.desc){
@@ -4285,6 +4287,16 @@ function asgPassiveRow(it){
   /* 来源：这条被动到底是谁带的（哪个人格 / 哪个 BOSS），标在条目最底下 */
   const ownBox = ownerBoxOf({per:it.per, abn:it.abn, foe:it.foe});
   if(ownBox) nm.appendChild(ownBox);
+  else {
+    /* 反查不到归属就明说，别留空白让人以为漏标了 */
+    const nb = document.createElement('div');
+    nb.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;';
+    const nc = document.createElement('span');
+    nc.style.cssText = 'font-size:10.5px;line-height:1.55;padding:1px 6px;border-radius:999px;border:1px solid #98a2b344;background:#98a2b312;color:#7a8699;white-space:normal;max-width:100%;';
+    nc.textContent = '来源未识别：不在任何人格 / 敌方单位 / BOSS 的被动表里';
+    nb.appendChild(nc);
+    nm.appendChild(nb);
+  }
 
   row.appendChild(nm);
 

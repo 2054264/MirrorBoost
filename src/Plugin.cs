@@ -61,8 +61,16 @@ public sealed class Plugin : BasePlugin
         TryRewritePatch("skillswap.replaceReady", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_SkillSwapReplaceReady)).Patch());
         TryRewritePatch("skillswap.addDefense", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_SkillSwapAddDefense)).Patch());
         TryRewritePatch("skillswap.addDefault", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_SkillSwapAddDefault)).Patch());
-        TryRewritePatch("skillswap.overheat", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_OverheatSkillSwapBefore)).Patch());
-        TryRewritePatch("skillswap.overheatAfter", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_OverheatSkillSwapAfter)).Patch());
+        // 2026-12-24 按用户要求下线「过热转化」：不再对预知眼/赫尔墨斯的技能做任何改写，
+        // 只保留「其他人（非预知眼）持有时触发追击」的行为（见 pursuit.* 钩子）。
+        // 以下四个钩子全部注销，源码保留备查。
+        // TryRewritePatch("skillswap.overheat", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_OverheatSkillSwapBefore)).Patch());
+        // TryRewritePatch("skillswap.overheatAfter", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_OverheatSkillSwapAfter)).Patch());
+        // TryRewritePatch("skillswap.overheatPick", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_OverheatSkillSwapPickSkill)).Patch());
+        // TryRewritePatch("skillswap.overheatOne", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_OverheatOneSkillId)).Patch());
+        // skillswap.overheatOverwrite 暂不注册：OverwriteSkillID 在 v2 曾被判定为 coreclr 崩溃源
+        // （见 PursuitSkillPatch 的 #if false 段）。GetOneSkillID 已经能覆盖 DequeueSin 的技能来源，
+        // 该钩子仅保留代码作为兜底，确认前不挂载。
         TryRewritePatch("pursuit.enforce", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_ActionSkillIdEnforce)).Patch());
         TryRewritePatch("cutin.skillId", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_CutInSkillId)).Patch());
         TryPatch("cutin.tier", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_CutInTier)).Patch());
