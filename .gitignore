@@ -9,6 +9,8 @@ obj/
 *.bak
 *.bak-*
 *.bak.*
+*.bak_*
+*.old_*
 
 # 运行时生成
 data/
