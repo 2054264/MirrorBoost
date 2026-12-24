@@ -89,7 +89,7 @@ internal static class BoostRound
 /// <summary>诊断日志：每个 tag 最多输出若干条，用于确认补丁是否真的被调用。</summary>
 internal static class Diag
 {
-    private const int MaxPerTag = 80;
+    private const int MaxPerTag = 200;
     private static readonly object Gate = new object();
     private static readonly Dictionary<string, int> Counts = new Dictionary<string, int>(StringComparer.Ordinal);
 
@@ -179,16 +179,31 @@ internal static class BoostUtil
         // 挑战模式：效果作用到反方向阵营，白名单也跟着反（我方单位的倍率改查敌方名单）
         int ef = BoostConfig.FlipFaction(f.Value);
         if (!BoostConfig.Has(ef, effect)) return false;
-        // 生效单位白名单：玩家方看人格名单，敌方看敌方名单，名单为空表示全体生效（按名字判定）
+        // 生效单位白名单：按效果类别分开查（生命/基础威力/硬币威力各自独立，其余算 buff 类）
         var name = NameOf(action.Model);
-        if (!BoostConfig.Allowed(ef, name)) return false;
+        if (!BoostConfig.AllowedFor(ef, name, ScopeOfEffect(effect))) return false;
         return true;
     }
 
-    /// <summary>单位是否命中生效白名单（白名单为空=全部命中）</summary>
+    /// <summary>效果名 → 范围类别，对应配置里的 scope.&lt;kind&gt;.&lt;persons|foes&gt;</summary>
+    internal static string ScopeOfEffect(string effect)
+    {
+        if (effect == BoostConfig.EffectCoin) return BoostConfig.ScopeCoin;
+        if (effect == BoostConfig.EffectPower) return BoostConfig.ScopePower;
+        if (effect == BoostConfig.EffectHp) return BoostConfig.ScopeHp;
+        return BoostConfig.ScopeBuff;
+    }
+
+    /// <summary>单位是否命中「buff 类」生效范围（上限/不消耗/常驻 buff/被动）</summary>
     internal static bool PersonPass(BattleUnitModel unit, int faction)
     {
-        return BoostConfig.Allowed(faction, NameOf(unit));
+        return BoostConfig.AllowedFor(faction, NameOf(unit), BoostConfig.ScopeBuff);
+    }
+
+    /// <summary>单位是否命中「最大生命」生效范围</summary>
+    internal static bool PersonPassHp(BattleUnitModel unit, int faction)
+    {
+        return BoostConfig.AllowedFor(faction, NameOf(unit), BoostConfig.ScopeHp);
     }
 
     /// <summary>单位显示名，取不到时回退 unitId</summary>
@@ -369,7 +384,7 @@ internal static class HpApply
             {
                 BattleUnitModel unit = list[i];
                 if (unit == null) continue;
-                if (!BoostUtil.PersonPass(unit, ef)) continue;
+                if (!BoostUtil.PersonPassHp(unit, ef)) continue;
 
                 var ud = unit.UnitDataModel;
                 if (ud == null) continue;

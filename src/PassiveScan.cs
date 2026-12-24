@@ -69,6 +69,13 @@ internal static class PassiveScan
         }
     }
 
+    /* 名字/描述里带换行或竖线会把 txt 的行结构写坏（载入时被当成碎片丢掉），统一压平 */
+    private static string Flat(string s)
+    {
+        if (string.IsNullOrEmpty(s)) return "";
+        return s.Replace("\r", " ").Replace("\n", " ").Replace("\t", " ").Replace('|', '│').Trim();
+    }
+
     private static void Save()
     {
         try
@@ -84,9 +91,9 @@ internal static class PassiveScan
                 {
                     var e = _map[k];
                     sb.Append(k).Append('=')
-                      .Append(e.Name).Append('|')
-                      .Append(e.Desc).Append('|')
-                      .Append(string.Join(",", e.Owners))
+                      .Append(Flat(e.Name)).Append('|')
+                      .Append(Flat(e.Desc)).Append('|')
+                      .Append(Flat(string.Join(",", e.Owners)))
                       .AppendLine();
                 }
             }
@@ -118,6 +125,8 @@ internal static class PassiveScan
     internal static void Refresh(BattleObjectManager manager)
     {
         if (manager == null) return;
+        // 配置台「清空列表」会连自动采集一起关掉：开关关了就一直不采，直到配置台重新打开
+        if (!BoostConfig.PassiveScanEnabled) return;
         lock (Gate) { if (_suppress) return; }   // 本场已手动清空，不再回采
         bool changed = false;
         try
@@ -242,6 +251,8 @@ internal static class BoostPassive
                     {
                         unit.AddPassive(id);
                         done++;
+                        // 刚挂上的被动：立刻把它描述里依赖的关键字 buff 补到身上，别等下一回合
+                        try { PassiveDeps.ForUnit(unit, id); } catch { }
                         if (done <= 8)
                             Diag.Log("passive.apply", $"uid={BoostUtil.UnitIdOf(unit)} passive={id} person={pname}");
                     }
@@ -294,5 +305,6 @@ internal static class Patch_PassiveRound
     {
         try { PassiveScan.Refresh(__instance); } catch { }
         try { BoostPassive.Apply(__instance); } catch { }
+        try { PassiveDeps.Apply(__instance); } catch { }
     }
 }

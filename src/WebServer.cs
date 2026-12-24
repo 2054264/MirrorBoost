@@ -105,7 +105,12 @@ internal static class WebServer
         {
             // 请求体就是一份 key=value 配置行，整份覆盖
             string body = ReadBody(ctx.Request);
-            BoostConfig.ApplyLines(body);
+            string reason;
+            if (!BoostConfig.ApplyLines(body, out reason))
+            {
+                WriteJson(ctx.Response, "{\"ok\":false,\"error\":\"" + JsonEscape(reason ?? "配置写入被拒绝") + "\"}");
+                return;
+            }
             WriteJson(ctx.Response, BuildState());
             return;
         }
@@ -145,6 +150,8 @@ internal static class WebServer
             // 配置台「我方被动 · 清空列表」：清采集到的被动；purge=1 时连挂上的被动和行内人格一起清掉
             string purge = ctx.Request.QueryString["purge"] ?? "";
             PassiveScan.ClearAll();
+            /* 清空后一律把自动采集关掉（写进 passive.scan=0，重启游戏也不会自己长回来），要用时在配置台点「采集：开」 */
+            BoostConfig.SetPassiveScan(false);
             if (purge == "1") BoostConfig.PurgePassive();
             WriteJson(ctx.Response, BuildState());
             return;
@@ -156,21 +163,33 @@ internal static class WebServer
             //   stack.关键字=层数      这类 buff 施加到我方时补到多少层
             //   val.关键字.序号=数值   这条 buff 第几项能力给多少数值
             string body = ReadBody(ctx.Request);
+            /* 空体直接挡掉：宁可报错，也不要把已有配置整份抹成空 */
+            if (string.IsNullOrWhiteSpace(body))
+            {
+                Plugin.Logger?.LogWarning("[MirrorBoost] buffvalue/set 收到空配置，已拒绝写入");
+                WriteJson(ctx.Response, "{\"ok\":false,\"error\":\"收到空配置，已忽略（要清空请用清空按钮）\"}");
+                return;
+            }
             if (!BuffValueScan.ApplyCfgLines(body))
             {
                 WriteJson(ctx.Response, "{\"ok\":false,\"error\":\"buff 数值配置解析失败，请查看日志\"}");
                 return;
             }
+            /* 保存即生效：数值当场压写，层数当场补到目标值 */
+            BuffValueScan.ApplyNow();
             WriteJson(ctx.Response, BuildState());
             return;
         }
 
         if (method == "POST" && path == "/api/buffvalue/clear")
         {
-            // 配置台「清空列表」：清我方的 buff 数值采集；purge=1 时连覆盖配置一起清掉
+            // 配置台「清空列表」：清 buff 数值采集；purge=1 时连覆盖配置一起清掉
+            //   side=foe 只清敌方、side=mine 只清我方，不传则两侧一起清
             string purge = ctx.Request.QueryString["purge"] ?? "";
-            if (purge == "1") BuffValueScan.ClearAllAndCfg();
-            else BuffValueScan.ClearAll();
+            string sd = ctx.Request.QueryString["side"] ?? "";
+            int side = sd == "foe" ? BuffValueScan.SideFoe : (sd == "mine" ? BuffValueScan.SideMine : -1);
+            if (purge == "1") BuffValueScan.ClearAllAndCfg(side);
+            else BuffValueScan.ClearAll(side);
             WriteJson(ctx.Response, BuildState());
             return;
         }
@@ -223,6 +242,14 @@ internal static class WebServer
             return;
         }
 
+        if (path == "/api/catalog")
+        {
+            // 配置台「被动 / Buff 指派」页：全量被动（游戏 Lang）+ 全部 buff 主关键字；?refresh=1 强制重建
+            if (ctx.Request.QueryString["refresh"] == "1") Catalog.Rebuild();
+            WriteJson(ctx.Response, Catalog.BuildJson());
+            return;
+        }
+
         if (path == "/api/enemy/units")
         {
             // 配置台「选 boss / 小怪」用的敌方单位目录，?refresh=1 强制重建
@@ -247,7 +274,13 @@ internal static class WebServer
 
         if (path != null && path.StartsWith("/icons/", StringComparison.Ordinal))
         {
-            WriteIcon(ctx, path.Substring("/icons/".Length));
+            WriteIcon(ctx, path.Substring("/icons/".Length), "icons");
+            return;
+        }
+
+        if (path != null && path.StartsWith("/persona/", StringComparison.Ordinal))
+        {
+            WriteIcon(ctx, path.Substring("/persona/".Length), "persona");
             return;
         }
 
@@ -261,6 +294,10 @@ internal static class WebServer
             }
             ctx.Response.StatusCode = 200;
             ctx.Response.ContentType = "text/html; charset=utf-8";
+            /* 配置台每次都要取最新的：浏览器缓存旧页面会导致「改了没反应 / 英文没汉化」的假象 */
+            ctx.Response.Headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0";
+            ctx.Response.Headers["Pragma"] = "no-cache";
+            ctx.Response.Headers["Expires"] = "0";
             ctx.Response.ContentLength64 = html.Length;
             using (var os = ctx.Response.OutputStream) os.Write(html, 0, html.Length);
             ctx.Response.Close();
@@ -285,6 +322,7 @@ internal static class WebServer
                ",\"bossBuffs\":" + BossBuffScan.BuildJson() +
                ",\"passives\":" + PassiveScan.BuildJson() +
                ",\"buffValues\":" + BuffValueScan.BuildJson() +
+               ",\"liveUnits\":" + LiveScan.BuildJson() +
                ",\"buffValueCfg\":\"" + JsonEscape(BuffValueScan.DumpCfg()) + "\"" +
                ",\"gauntlet\":{\"status\":\"" + JsonEscape(GauntletRunner.StatusText) +
                "\",\"inLobby\":" + (GauntletRunner.InLobby ? 1 : 0) +
@@ -527,8 +565,8 @@ internal static class WebServer
         }
     }
 
-    /// <summary>给配置台发 buff 图标 PNG。只认「数字.png」这种纯文件名，拒绝任何路径跳转。</summary>
-    private static void WriteIcon(HttpListenerContext ctx, string name)
+    /// <summary>给配置台发图片（buff 图标 / 人格头像）。只认「数字.png」这种纯文件名，拒绝任何路径跳转。</summary>
+    private static void WriteIcon(HttpListenerContext ctx, string name, string sub)
     {
         try
         {
@@ -547,7 +585,7 @@ internal static class WebServer
                 return;
             }
 
-            string file = Path.Combine(_modDir, "web", "icons", pure);
+            string file = Path.Combine(_modDir, "web", sub, pure);
             if (!File.Exists(file))
             {
                 WriteText(ctx.Response, 404, "text/plain", "not found");

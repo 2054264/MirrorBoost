@@ -726,9 +726,13 @@ public sealed class GauntletBehaviour : MonoBehaviour
 {
     private void Update()
     {
+        try { Probe.Tick(); }
+        catch { }
         try { GauntletRunner.Tick(); }
         catch { }
         try { BuffIconExport.Tick(); }
+        catch { }
+        try { PersonaIconExport.Tick(); }
         catch { }
     }
 }

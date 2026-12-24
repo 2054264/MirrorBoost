@@ -113,7 +113,9 @@ internal static class BoostMenuUI
     {
         try
         {
+            Probe.Mark("menu.f9 draw begin");
             if (!IsInLobby()) return;
+            Probe.Mark("menu.f9 in lobby, drawing");
             GUIStyle section = GetSectionStyle();
             if (_rowLabel == null)
                 _rowLabel = new GUIStyle(GUI.skin.label) { wordWrap = true, stretchWidth = true };

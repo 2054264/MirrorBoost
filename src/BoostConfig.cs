@@ -58,6 +58,54 @@ internal static class BoostConfig
     /// </summary>
     private static readonly HashSet<string> _bosses = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+    /* ── 按效果拆分的生效范围 ─────────────────────────────
+       kind = buff / hp / power / coin。
+       字典里没有这个 kind 的键  → 沿用全局 persons / foes 白名单（老配置行为不变）
+       有键但集合为空            → 这一类在该侧作用到全体 */
+    internal const string ScopeBuff = "buff";
+    internal const string ScopeHp = "hp";
+    internal const string ScopePower = "power";
+    internal const string ScopeCoin = "coin";
+    internal static readonly string[] ScopeKinds = { ScopeBuff, ScopeHp, ScopePower, ScopeCoin };
+
+    private static readonly Dictionary<string, HashSet<string>> _scopePersons =
+        new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, HashSet<string>> _scopeFoes =
+        new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>被动自动采集开关：配置台点过「清空列表」后置 false，本场与本存档都不再把被动采回来</summary>
+    private static bool _passiveScan = true;
+
+    public static bool PassiveScanEnabled { get { return _passiveScan; } }
+
+    /// <summary>被动依赖自动补齐开关：被动描述里 [关键字] 提到的 buff，挂载时自动补到单位身上</summary>
+    private static bool _passiveDeps = true;
+
+    /// <summary>依赖 buff 补到几层（默认 1 层，够触发被动判断即可）</summary>
+    private static int _passiveDepsStack = 1;
+
+    public static bool PassiveDepsEnabled { get { return _passiveDeps; } }
+
+    public static int PassiveDepsStack
+    {
+        get
+        {
+            int n = _passiveDepsStack;
+            if (n < 1) n = 1;
+            if (n > 20) n = 20;
+            return n;
+        }
+    }
+
+    public static void SetPassiveScan(bool on)
+    {
+        lock (Gate)
+        {
+            _passiveScan = on;
+            Save();   /* 立刻落盘：passive.scan=0 写进配置，重启游戏也不会自己长回来 */
+        }
+    }
+
     private static readonly int[,] _cap = new int[TierCount, 4];
     private static readonly bool[,] _turn = new bool[TierCount, 4];
     private static readonly Dictionary<int, int[]> _custom = new Dictionary<int, int[]>();
@@ -96,6 +144,12 @@ internal static class BoostConfig
 
     /// <summary>热键总开关：true 时所有补丁直接放行、不改任何数值</summary>
     private static bool _hotkeyOff;
+
+    /// <summary>技能改写型补丁总开关：rewrite.on=1 才注册 pursuit.action / pursuit.enforce / cutin.skillId / skillswap.*</summary>
+    private static bool _rewriteOn;
+
+    /// <summary>改写型补丁是否启用（默认 0：稳定性优先，只跑数值类与只读探针）</summary>
+    public static bool RewriteEnabled { get { return _rewriteOn; } }
 
     public static void Load(string modDir)
     {
@@ -147,11 +201,36 @@ internal static class BoostConfig
         }
     }
 
-    /// <summary>配置台提交：整份配置按 key=value 行覆盖</summary>
+    /// <summary>旧版签名：忽略保护结果，仅用于无返回值的兼容调用</summary>
     public static void ApplyLines(string body)
     {
+        string ignored;
+        ApplyLines(body, out ignored);
+    }
+
+    /// <summary>
+    /// 配置台提交：整份配置按 key=value 行覆盖。
+    /// 写入前先备份原文件，并做「防抹平」校验：提交里一项有效配置都没有、
+    /// 而磁盘上原本有，就直接拒绝（以前前端 state 读空后点保存会把整份配置写成默认）。
+    /// </summary>
+    public static bool ApplyLines(string body, out string reason)
+    {
+        reason = null;
         lock (Gate)
         {
+            string oldBody = "";
+            try { if (!string.IsNullOrEmpty(FilePath) && File.Exists(FilePath)) oldBody = File.ReadAllText(FilePath); }
+            catch { }
+            int oldScore = ConfigScore(oldBody);
+            int newScore = ConfigScore(body);
+            if (oldScore >= 2 && newScore == 0)
+            {
+                reason = "提交内容里没有任何生效的数值配置（原配置有 " + oldScore + " 项），已拒绝写入。"
+                       + "如果确实想清空，请逐项清空后再保存。";
+                Plugin.Logger?.LogWarning("[MirrorBoost] 配置写入已拦截（疑似整份抹平）: " + reason);
+                return false;
+            }
+            BackupFile(FilePath, "autosave");
             ResetTables();
             _player = new HashSet<string>(StringComparer.Ordinal);
             _enemy = new HashSet<string>(StringComparer.Ordinal);
@@ -168,6 +247,64 @@ internal static class BoostConfig
             }
             Save();
             Plugin.Logger?.LogInfo("[MirrorBoost] 配置已更新 " + DumpLines().Replace("\r", "").Replace("\n", " | "));
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// 数一份配置文本里「真正生效的数值项」有几条：容量不再是 -1、回合不再为空、
+    /// 倍率/弱化/常驻/被动/自定义有条目。用来判断这次提交是不是把配置整份抹平了。
+    /// </summary>
+    private static int ConfigScore(string body)
+    {
+        if (string.IsNullOrEmpty(body)) return 0;
+        int n = 0;
+        foreach (var raw in body.Replace("\r\n", "\n").Split('\n'))
+        {
+            string line = (raw ?? "").Trim();
+            if (line.Length == 0 || line.StartsWith("#")) continue;
+            int eq = line.IndexOf('=');
+            if (eq <= 0) continue;
+            string key = line.Substring(0, eq).Trim().ToLowerInvariant();
+            string val = line.Substring(eq + 1).Trim();
+            if (key.Length == 0) continue;
+            if (key.StartsWith("cap.")) { int v; if (int.TryParse(val, out v) && v != -1) n++; continue; }
+            if (key.StartsWith("turn.")) { if (val.Length > 0) n++; continue; }
+            if (key == "player" || key == "enemy") { if (val.Length > 0) n++; continue; }
+            if (key == "weak.foe" || key == "weak.boss") { int v; if (int.TryParse(val, out v) && v != -1) n++; continue; }
+            if (key.StartsWith("keep.") || key.StartsWith("custom.")) { if (val.Length > 0) n++; continue; }
+            if (key.StartsWith("passive."))
+            {
+                if (key.EndsWith(".persons")) { if (val.Length > 0) n++; continue; }
+                if (key == "passive.scan" || key == "passive.deps" || key == "passive.deps.stack") continue;
+                if (val == "1") n++;
+                continue;
+            }
+        }
+        return n;
+    }
+
+    /// <summary>写配置前把原文件留一份，保留最近 10 份 autosave，出事了能翻回去</summary>
+    private static void BackupFile(string path, string tag)
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
+            string dir = Path.GetDirectoryName(path);
+            if (string.IsNullOrEmpty(dir)) return;
+            string baseName = Path.GetFileName(path);
+            string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+            File.Copy(path, Path.Combine(dir, baseName + ".bak-" + tag + "-" + stamp), true);
+            var olds = new List<string>(Directory.GetFiles(dir, baseName + ".bak-" + tag + "-*"));
+            olds.Sort(StringComparer.Ordinal);
+            for (int i = 0; i < olds.Count - 10; i++)
+            {
+                try { File.Delete(olds[i]); } catch { }
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Logger?.LogWarning("[MirrorBoost] 配置备份失败: " + ex.Message);
         }
     }
 
@@ -188,6 +325,9 @@ internal static class BoostConfig
         _passive.Clear();
         _passivePersons.Clear();
         _bosses.Clear();
+        _scopePersons.Clear();
+        _scopeFoes.Clear();
+        /* _passiveScan 不在这里复位：它由 passive.scan= 行与「清空列表」操作控制 */
     }
 
     private static void ConsumeLine(string line, bool legacyScopeAll)
@@ -202,10 +342,48 @@ internal static class BoostConfig
         if (key == "challenge") { _challenge = IsOn(val); return; }
         if (key == "hotkey.off") { _hotkeyOff = IsOn(val); return; }
 
+        /* rewrite.on=1 才启用技能改写型补丁（默认 0：只跑数值类与只读探针，稳定性优先） */
+        if (key == "rewrite.on") { _rewriteOn = IsOn(val); return; }
+
         if (key == "persons" || key == "person") { ParseIds(val, _persons); NormalizeTarget(_persons, _seen); return; }
         if (key == "foes" || key == "foe") { ParseIds(val, _foes); NormalizeTarget(_foes, _foesSeen); return; }
         /* bosses= 是 BOSS 白名单（早期版本曾把它当 foes 的别名，配置里从未真正写过 bosses=，可安全改语义） */
         if (key == "bosses" || key == "bosslist") { ParseIds(val, _bosses); NormalizeTarget(_bosses, _foesSeen); return; }
+
+        /* passive.scan=0 关掉被动自动采集（清空列表后别再被本场回采写回来） */
+        if (key == "passive.scan") { _passiveScan = IsOn(val); return; }
+
+        /* passive.deps=0 关掉被动依赖自动补齐；passive.deps.stack=N 改补到几层 */
+        if (key == "passive.deps") { _passiveDeps = val.Length == 0 || IsOn(val); return; }
+        if (key == "passive.deps.stack")
+        {
+            int ds;
+            if (!int.TryParse(val, out ds)) return;
+            if (ds < 1) ds = 1;
+            if (ds > 20) ds = 20;
+            _passiveDepsStack = ds;
+            return;
+        }
+
+        /* scope.<kind>.<persons|foes>=名字列表
+           kind = buff / hp / power / coin，分别控制 buff 类、最大生命、基础威力、硬币威力的生效范围。
+           写成空值 = 这一类在该侧作用到全体；整行不写 = 沿用全局 persons / foes 白名单。 */
+        if (key.StartsWith("scope."))
+        {
+            var seg = key.Split('.');
+            if (seg.Length != 3) return;
+            string kind = seg[1].Trim();
+            string side = seg[2].Trim();
+            if (Array.IndexOf(ScopeKinds, kind) < 0) return;
+            bool meSide = side == "persons" || side == "person" || side == "me";
+            bool foeSide = side == "foes" || side == "foe";
+            if (!meSide && !foeSide) return;
+            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            ParseIds(val, set);
+            if (meSide) { NormalizeTarget(set, _seen); _scopePersons[kind] = set; }
+            else { NormalizeTarget(set, _foesSeen); _scopeFoes[kind] = set; }
+            return;
+        }
 
         if (key == "player" || key == "enemy")
         {
@@ -701,6 +879,8 @@ internal static class BoostConfig
             int n = _passive.Count;
             _passive.Clear();
             _passivePersons.Clear();
+            /* 清空即停止自动采集：否则下一场战斗回采又把被动写回来 */
+            _passiveScan = false;
             Save();
             return n;
         }
@@ -790,6 +970,17 @@ internal static class BoostConfig
             sb.AppendLine("weak.foe=" + _weak[TierFoe]);
             sb.AppendLine("weak.boss=" + _weak[TierBoss]);
             sb.AppendLine("bosses=" + SortedCsvStr(_bosses));
+            sb.AppendLine("passive.scan=" + (_passiveScan ? 1 : 0));
+            sb.AppendLine("passive.deps=" + (_passiveDeps ? 1 : 0));
+            if (_passiveDepsStack != 1) sb.AppendLine("passive.deps.stack=" + PassiveDepsStack);
+            foreach (var kind in ScopeKinds)
+            {
+                HashSet<string> meSet, foeSet;
+                if (_scopePersons.TryGetValue(kind, out meSet))
+                    sb.AppendLine("scope." + kind + ".persons=" + SortedCsvStr(meSet));
+                if (_scopeFoes.TryGetValue(kind, out foeSet))
+                    sb.AppendLine("scope." + kind + ".foes=" + SortedCsvStr(foeSet));
+            }
 
             var keepKeys = new List<int>(_keep.Keys);
             keepKeys.Sort();
@@ -814,6 +1005,7 @@ internal static class BoostConfig
 
             sb.AppendLine("challenge=" + (_challenge ? 1 : 0));
             sb.AppendLine("hotkey.off=" + (_hotkeyOff ? 1 : 0));
+            sb.AppendLine("rewrite.on=" + (_rewriteOn ? 1 : 0));
             return sb.ToString();
         }
     }
@@ -908,6 +1100,51 @@ internal static class BoostConfig
     public static bool Allowed(int faction, string name)
     {
         return faction == 0 ? PersonAllowed(name) : FoeAllowed(name);
+    }
+
+    /// <summary>
+    /// 按效果类别校验生效范围，kind = buff / hp / power / coin。
+    /// 这一类单独配了名单（scope.kind.*）就只认这份名单，名单为空 = 该侧全体；
+    /// 没单独配就沿用全局 persons / foes 白名单。
+    /// </summary>
+    public static bool AllowedFor(int faction, string name, string kind)
+    {
+        if (string.IsNullOrEmpty(kind)) return Allowed(faction, name);
+        lock (Gate)
+        {
+            HashSet<string> set;
+            var dict = faction == 0 ? _scopePersons : _scopeFoes;
+            if (dict.TryGetValue(kind, out set))
+            {
+                if (set == null || set.Count == 0) return true;
+                if (set.Contains(name)) return true;
+                return KeyHit(set, name);
+            }
+            var global = faction == 0 ? _persons : _foes;
+            if (global.Count == 0) return true;
+            if (global.Contains(name)) return true;
+            return KeyHit(global, name);
+        }
+    }
+
+    /// <summary>某一类效果是否单独配过范围（配置台显示「跟随全局 / 全体 / 名单」用）</summary>
+    public static bool HasScope(int faction, string kind, out string[] names)
+    {
+        names = new string[0];
+        if (string.IsNullOrEmpty(kind)) return false;
+        lock (Gate)
+        {
+            HashSet<string> set;
+            var dict = faction == 0 ? _scopePersons : _scopeFoes;
+            if (!dict.TryGetValue(kind, out set)) return false;
+            if (set != null && set.Count > 0)
+            {
+                var arr = set.ToList();
+                arr.Sort();
+                names = arr.ToArray();
+            }
+            return true;
+        }
     }
 
     /// <summary>配置台用：已见玩家方人格的 [{id,name}] 快照</summary>

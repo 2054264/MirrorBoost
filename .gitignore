@@ -14,3 +14,12 @@ obj/
 data/
 *.log
 LogOutput.log
+
+# 本地临时脚本与整目录备份（不入库）
+temp/
+temp_*.js
+_chk*.js
+_ext.js.ps1
+backup_*/
+*.old
+dumps/

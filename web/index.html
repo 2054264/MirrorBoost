@@ -2,6 +2,8 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8" />
+<meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate" />
+<meta http-equiv="Pragma" content="no-cache" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>MirrorBoost · 强化配置台</title>
 <style>
@@ -286,6 +288,51 @@ html, body {
 .num-input::placeholder { color: var(--ink-soft); font-weight: 500; }
 .num-input:hover { border-color: rgba(45,123,194,0.42); background: rgba(255,255,255,0.9); }
 .num-input:focus { border-color: var(--blue-main); background: #fff; box-shadow: 0 0 0 3px rgba(87,199,245,0.24); }
+/* 已偏离原版/已设过值的输入框：一眼看出哪些条目被改过，不用猜 */
+.num-input.chg {
+  border-color: rgba(217,133,20,0.78); background: rgba(255,247,234,0.96);
+  color: #96620f; box-shadow: inset 0 0 0 1px rgba(217,133,20,0.14);
+}
+.num-input.chg:hover { border-color: #c97c10; background: #fffaf0; }
+.num-input.chg:focus { border-color: #c97c10; background: #fff; box-shadow: 0 0 0 3px rgba(217,133,20,0.20); }
+
+/* buff 搜索过滤条 */
+.bv-fbar {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 1px 1px 7px; margin-bottom: 1px;
+}
+.bv-fbar .fbox { position: relative; flex: 1 1 210px; min-width: 150px; display: flex; align-items: center; }
+.bv-fbar input[type=text] {
+  width: 100%; height: 31px; padding: 0 56px 0 10px;
+  font-family: var(--font-sans); font-size: 12.5px; color: var(--ink-deep);
+  background: var(--tile-bg); border: 1px solid var(--tile-border); border-radius: 7px;
+  outline: none; transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+.bv-fbar input[type=text]::placeholder { color: var(--ink-soft); }
+.bv-fbar input[type=text]:hover { border-color: rgba(45,123,194,0.34); }
+.bv-fbar input[type=text]:focus { border-color: var(--blue-main); background: #fff; box-shadow: 0 0 0 3px rgba(87,199,245,0.20); }
+.bv-fbar .fclear {
+  position: absolute; right: 5px; top: 50%; transform: translateY(-50%);
+  width: 21px; height: 21px; display: none; align-items: center; justify-content: center;
+  font-size: 15px; line-height: 1; font-family: var(--font-sans);
+  color: var(--ink-soft); background: transparent; border: none; border-radius: 5px; cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+.bv-fbar .fclear:hover { color: var(--red-main); background: rgba(198,48,78,0.10); }
+.bv-fbar .fclear.on { display: flex; }
+.bv-fbar .fchk {
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; user-select: none;
+  font-size: 11.5px; font-weight: 700; color: var(--ink-muted); cursor: pointer;
+}
+.bv-fbar .fchk:hover { color: var(--ink-deep); }
+.bv-fbar .fchk input { accent-color: var(--blue-main); cursor: pointer; margin: 0; }
+.bv-fbar .fcnt { font-family: var(--font-mono); font-size: 11px; font-weight: 800; color: var(--ink-soft); margin-left: auto; white-space: nowrap; }
+.bv-fbar .fcnt b { color: #96620f; }
+.bv-nomatch {
+  margin: 6px 2px 2px; padding: 16px 12px; text-align: center;
+  font-size: 12.5px; color: var(--ink-soft);
+  border: 1px dashed rgba(45,123,194,0.22); border-radius: 8px; background: rgba(255,255,255,0.55);
+}
 
 .sw {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px; cursor: pointer; user-select: none;
@@ -427,6 +474,15 @@ html, body {
 }
 .pill.mini { padding: 5px 11px; font-size: 12px; font-weight: 600; font-family: var(--font-mono); }
 
+/* 效果范围：一类效果一行，两侧各一格 */
+.scope-row { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap;
+  padding: 10px 13px; border-radius: 9px; background: var(--tile-bg); border: 1px solid var(--tile-border); margin-bottom: 8px; }
+.scope-title { width: 178px; flex: 0 0 auto; font-size: 12.5px; font-weight: 700; padding-top: 5px; color: #33475f; }
+.scope-cell { flex: 1 1 250px; min-width: 250px; display: flex; flex-direction: column; gap: 6px; }
+.scope-cell-head { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.scope-side { font-size: 11.5px; font-weight: 700; color: #7a8ba3; letter-spacing: .04em; }
+.scope-tip { font-size: 11px; color: #93a3b8; }
+
 .unit-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .unit-block { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .blocklabel { font-size: 11.5px; font-weight: 800; letter-spacing: 0.05em; color: var(--ink-soft); }
@@ -455,6 +511,121 @@ html, body {
   .crow { grid-template-columns: 1fr 1fr 1fr 38px; }
   .crow .kw { grid-column: 1 / -1; }
 }
+/* ── 按人头像：上场几个人就几格，点谁看谁 ────── */
+.bv-avatars { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 2px 2px; }
+.bv-avcap { font-size: 11px; color: var(--ink-muted); letter-spacing: .04em; margin-right: 2px; }
+.bv-avatar {
+  position: relative; width: 56px; height: 64px; border-radius: 14px; cursor: pointer; padding: 0;
+  border: 1px solid var(--tile-border); background: var(--tile-bg);
+  display: flex; align-items: center; justify-content: center;
+  transition: border-color .16s var(--ease-out), background .16s var(--ease-out),
+              transform .16s var(--ease-out), box-shadow .16s var(--ease-out);
+  --ac: #5a7a9a;
+}
+.bv-avatar:hover { transform: translateY(-1px); box-shadow: var(--shadow-soft); }
+.bv-avatar.on {
+  border-color: var(--ac);
+  background: linear-gradient(180deg, var(--glass-strong), var(--glass-bg));
+  box-shadow: 0 0 0 2px var(--ac) inset, 0 10px 22px -12px var(--ac);
+}
+.bv-avatar .av-face { font: 700 13px/1 var(--font-sans); color: var(--ink-deep); letter-spacing: .02em; }
+.bv-avatar.on .av-face { color: var(--ac); }
+.bv-avatar .av-img {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; object-position: 50% 18%; display: block; border-radius: 13px; pointer-events: none;
+}
+.bv-avatar .av-b, .bv-avatar .av-p {
+  position: absolute; bottom: 6px; font: 600 10px/1 var(--font-mono);
+  padding: 2px 4px; border-radius: 5px; font-variant-numeric: tabular-nums; z-index: 3;
+}
+.bv-avatar .av-b { left: 5px; background: rgba(45,123,194,.14); color: var(--blue-deep); }
+.bv-avatar .av-p { right: 5px; background: rgba(139,108,232,.16); color: var(--prism-violet); }
+/* ── 人格点选头像格：一个人一格，少写字 ────── */
+.ppick-avatars {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
+  gap: 6px; padding: 2px; max-height: 236px; overflow: auto;
+  width: 100%; flex: 1 1 100%;
+}
+.ppick-av {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 6px 4px 5px; border-radius: 12px; cursor: pointer; min-width: 0;
+  border: 1px solid var(--tile-border); background: var(--tile-bg);
+  transition: border-color .16s var(--ease-out), background .16s var(--ease-out),
+              transform .16s var(--ease-out), box-shadow .16s var(--ease-out);
+  --ac: #5a7a9a;
+}
+.ppick-av:hover { transform: translateY(-1px); box-shadow: var(--shadow-soft); }
+.ppick-av.on {
+  border-color: var(--ac);
+  background: linear-gradient(180deg, var(--glass-strong), var(--glass-bg));
+  box-shadow: 0 0 0 2px var(--ac) inset, 0 10px 22px -12px var(--ac);
+}
+.ppick-av .av-thumb {
+  position: relative; width: 44px; height: 48px; border-radius: 11px; overflow: hidden;
+  display: flex; align-items: center; justify-content: center; background: var(--tile-bg); flex: 0 0 auto;
+}
+.ppick-av .av-face { font: 700 12px/1 var(--font-sans); color: var(--ink-deep); letter-spacing: .02em; }
+.ppick-av.on .av-face { color: var(--ac); }
+.ppick-av .av-img {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; object-position: 50% 18%; display: block; pointer-events: none;
+}
+.ppick-av .av-nm {
+  font-size: 10px; line-height: 1.2; color: var(--ink-body); max-width: 100%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center;
+}
+.ppick-av.on .av-nm { color: var(--ac); font-weight: 600; }
+.ppick-av .av-tick {
+  position: absolute; top: 2px; right: 3px; width: 14px; height: 14px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font: 700 9px/1 var(--font-sans); color: #fff; background: var(--ac); z-index: 4;
+}
+.ppick-av.small {
+  flex-direction: row; padding: 3px 7px 3px 3px; border-radius: 10px; gap: 5px; cursor: default;
+}
+.ppick-av.small:hover { transform: none; box-shadow: none; }
+.ppick-av.small .av-thumb { width: 22px; height: 22px; border-radius: 7px; }
+.ppick-av.small .av-face { font-size: 10px; }
+.ppick-av.small .av-nm { font-size: 11px; max-width: 108px; }
+/* 头像格自己滚，别在 list 里再套一层滚动 */
+.ppick-list:has(.ppick-avatars) { max-height: none; overflow: visible; padding: 0; }
+/* 已选 chip 里塞头像：收紧内边距，别被 chip 的省略号截掉 */
+.pchip.has-av { padding: 2px 5px 2px 3px; }
+.pchip.has-av > .ppick-av { max-width: none; overflow: visible; }
+.bv-selbar { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; padding: 2px 2px 0; }
+.bv-selbar .t { font: 600 13px/1.3 var(--font-serif); color: var(--ink-deep); }
+.bv-selbar .s { font-size: 11px; color: var(--ink-muted); }
+.bv-passives {
+  border: 1px dashed var(--glass-line); border-radius: 12px; padding: 9px 11px;
+  display: flex; flex-direction: column; gap: 7px; background: rgba(45,123,194,.03);
+}
+.bv-ph { font-size: 11px; color: var(--ink-muted); letter-spacing: .04em; }
+.bv-pitem .t { font: 600 12px/1.4 var(--font-sans); color: var(--ink-body); }
+.bv-pitem .s { font-size: 11px; color: var(--ink-muted); line-height: 1.55; margin-top: 2px; }
+/* 被动 / Buff 指派页 */
+.asg-tools { display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:10px 15px 0; }
+.asg-search { width:230px; }
+.asg-lab { display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--ink-muted,#8b93a7); }
+.asg-chk { width:16px; height:16px; margin:0; accent-color:#7c5cff; cursor:pointer; flex:0 0 auto; }
+.asg-stat { font-size:12px; color:var(--ink-muted,#8b93a7); }
+.asg-pcell { display:flex; flex-wrap:wrap; align-items:center; gap:6px; min-width:0; }
+.asg-target { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-left:auto; }
+.asg-row-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; justify-content:flex-end; }
+.asg-more { padding-top:8px; }
+.asg-banner { margin:10px 15px 0; padding:9px 12px; border-radius:10px; font-size:12px; line-height:1.6;
+  color:#ffd9a8; background:rgba(255,178,84,.12); border:1px solid rgba(255,178,84,.35); }
+/* buff 池分区：人格 / 敌方 / 还没遇到 三段分开，别混一张长表 */
+.asg-side-bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:10px 15px 0; }
+.asg-side-pill { font-size:12px; }
+.asg-side-pill.green.on { box-shadow:0 0 0 1px rgba(60,190,120,.55) inset; }
+.asg-side-pill.red.on { box-shadow:0 0 0 1px rgba(230,90,90,.55) inset; }
+.asg-side-pill.amber.on { box-shadow:0 0 0 1px rgba(230,170,60,.55) inset; }
+.asg-side-hint { padding:6px 15px 0; font-size:11.5px; line-height:1.6; color:#8fa0b6; }
+.asg-side-tag { display:inline-block; margin-left:7px; padding:1px 6px; border-radius:6px;
+  font-size:10.5px; font-weight:600; vertical-align:middle; letter-spacing:.02em; }
+.asg-side-tag.me { color:#2f7d4f; background:rgba(60,190,120,.14); border:1px solid rgba(60,190,120,.35); }
+.asg-side-tag.foe { color:#b23b3b; background:rgba(230,90,90,.13); border:1px solid rgba(230,90,90,.32); }
+.asg-side-tag.new { color:#8b93a7; background:rgba(140,150,170,.12); border:1px solid rgba(140,150,170,.28); }
 </style>
 </head>
 <body>
@@ -503,7 +674,8 @@ html, body {
 const TABS = [
   {k:'main',     label:'强化配置', badge:''},
   {k:'keep',     label:'常驻与弱化', badge:'green'},
-  {k:'bossbuff', label:'BOSS 已有 buff', badge:'amber'}
+  {k:'bossbuff', label:'BOSS 已有 buff', badge:'amber'},
+  {k:'assign', label:'被动 / Buff 指派', badge:'violet'}
 ];
 const TIERS = [
   {k:'me',  label:'我方 buff', accent:'green',  desc:'强化玩家方单位'},
@@ -522,8 +694,14 @@ const MULS = [
   {k:'power',label:'基础威力'}
 ];
 
-let cfg = {cap:{}, turn:{}, custom:[], mul:{player:[],enemy:[]}, units:{persons:[],foes:[],bosses:[]}, weak:{foe:-1,boss:-1}, keep:[], passive:[], challenge:false};
-let seen = {units:[], foeUnits:[], bossSeen:[], bossBuffs:[], passives:[], buffValues:[]};
+const SCOPE_KINDS = [['buff','buff 类（上限 / 不消耗 / 常驻 / 被动）'],['hp','最大生命'],['power','基础威力'],['coin','硬币威力']];
+function defaultScope(){
+  const s = {};
+  SCOPE_KINDS.forEach(([k])=>{ s[k] = {me:{mode:'global',names:[]}, foe:{mode:'global',names:[]}}; });
+  return s;
+}
+let cfg = {cap:{}, turn:{}, custom:[], mul:{player:[],enemy:[]}, units:{persons:[],foes:[],bosses:[]}, weak:{foe:-1,boss:-1}, keep:[], passive:[], challenge:false, scope:defaultScope(), passiveScan:true, passiveDeps:true, passiveDepsStack:1};
+let seen = {units:[], foeUnits:[], bossSeen:[], bossBuffs:[], passives:[], buffValues:[], liveUnits:[]};
 let activeTab = 'main';
 let dirty = false;
 
@@ -580,6 +758,11 @@ function tierCount(tier){
   return n;
 }
 function badgeCount(tab){
+  if(tab==='assign'){
+    let n = (cfg.passive||[]).filter(c=>String(c.id||'').trim() && c.on && splitPersons(c.persons).length>0).length;
+    n += (cfg.keep||[]).filter(c=>String(c.kw||'').trim() && (c.stack||0)>0 && splitPersons(c.persons).length>0).length;
+    return n;
+  }
   if(tab==='bossbuff') return cfg.custom.filter(c=>(c.kw||'').trim() && bossValOf(c.kw)>=0).length;
   if(tab==='keep'){
     let n = (cfg.keep||[]).filter(c=>String(c.kw||'').trim() && (c.stack||0)>0).length;
@@ -757,6 +940,115 @@ function mulPanel(){
   return panel;
 }
 
+/* ── 效果范围：buff / 生命 / 基础威力 / 硬币威力 分开指定生效单位 ── */
+function scopePanel(){
+  const panel = document.createElement('div');
+  panel.className = 'glass-panel';
+
+  const acts = document.createElement('div');
+  acts.style.cssText = 'display:flex;gap:8px;align-items:center;justify-content:flex-end';
+  const hint = document.createElement('span');
+  hint.style.cssText = 'font-size:11px;color:#8fa0b6';
+  hint.textContent = '改完点右下「保存并应用」生效';
+  acts.appendChild(hint);
+
+  panel.appendChild(headEl('效果范围（分开指定生效单位）',
+    'buff、最大生命、基础威力、硬币威力 四类各管各的：「跟随全局」= 用上面的我方人格 / 敌方单位名单；「全体」= 这一类给这一侧所有人；「点名」= 只给点中的人。点名但一个都没点 = 等于全体', 'amber', acts));
+
+  const host = document.createElement('div');
+  host.id = 'scopeRows';
+  panel.appendChild(host);
+
+  const lg = document.createElement('div');
+  lg.className = 'legend';
+  lg.innerHTML = '<span><b>buff 类</b> 层数上限 / 不消耗 / 常驻 buff / 被动挂载</span><span><b>最大生命</b> 只影响血量翻倍这一项</span><span><b>基础威力</b> 只影响基础威力倍率</span><span><b>硬币威力</b> 只影响硬币威力倍率</span>';
+  panel.appendChild(lg);
+
+  setTimeout(buildScopeRows, 0);
+  return panel;
+}
+
+function scopePool(side){
+  const pool = ((side==='me' ? seen.units : seen.foeUnits) || []).map(u=>({id:u.id, name:String(u.name)}));
+  const extra = (side==='me' ? (cfg.units.persons||[]) : (cfg.units.foes||[]));
+  extra.forEach(n=>{ if(!pool.some(u=>u.name===n)) pool.push({id:'配置', name:String(n)}); });
+  return pool;
+}
+
+function buildScopeRows(){
+  const host = document.getElementById('scopeRows');
+  if(!host) return;
+  host.innerHTML = '';
+  if(!cfg.scope) cfg.scope = defaultScope();
+  SCOPE_KINDS.forEach(([kind,label])=>{
+    if(!cfg.scope[kind]) cfg.scope[kind] = {me:{mode:'global',names:[]}, foe:{mode:'global',names:[]}};
+    const row = document.createElement('div');
+    row.className = 'scope-row';
+    const tt = document.createElement('div');
+    tt.className = 'scope-title';
+    tt.textContent = label;
+    row.appendChild(tt);
+
+    [['me','我方'],['foe','敌方']].forEach(([side,sideLabel])=>{
+      const cur = cfg.scope[kind][side] || (cfg.scope[kind][side] = {mode:'global', names:[]});
+      const cell = document.createElement('div');
+      cell.className = 'scope-cell';
+
+      const head = document.createElement('div');
+      head.className = 'scope-cell-head';
+      const sd = document.createElement('span');
+      sd.className = 'scope-side';
+      sd.textContent = sideLabel;
+      head.appendChild(sd);
+
+      const grp = document.createElement('div');
+      grp.className = 'pill-group';
+      [['global','跟随全局'],['all','全体'],['pick','点名']].forEach(([mode,ml])=>{
+        const b = document.createElement('div');
+        b.className = 'pill mini' + (cur.mode===mode ? ' on' : '');
+        b.textContent = ml;
+        b.addEventListener('click', ()=>{
+          cur.mode = mode;
+          if(mode!=='pick') cur.names = [];
+          buildScopeRows(); markDirty();
+          toast(mode==='global' ? '这一类改成跟随全局名单' : mode==='all' ? '这一类改成' + sideLabel + '全体' : '点下面的名字选人；一个都不点 = 全体');
+        });
+        grp.appendChild(b);
+      });
+      head.appendChild(grp);
+      cell.appendChild(head);
+
+      if(cur.mode==='pick'){
+        const box = document.createElement('div');
+        box.className = 'unitlist';
+        const pool = scopePool(side);
+        if(!pool.length){
+          const e = document.createElement('div');
+          e.className = 'empty';
+          e.textContent = '还没记录到单位，先进一场战斗。';
+          box.appendChild(e);
+        }
+        pool.forEach(u=>{
+          const b = document.createElement('div');
+          b.className = 'pill mini' + (hasName(cur.names||[], u.name) ? ' on' : '');
+          b.textContent = u.name + ' · ' + u.id;
+          b.addEventListener('click', ()=>{ toggleName(cur.names, u.name); buildScopeRows(); markDirty(); });
+          box.appendChild(b);
+        });
+        cell.appendChild(box);
+        if(!(cur.names||[]).length){
+          const tip = document.createElement('div');
+          tip.className = 'scope-tip';
+          tip.textContent = '一个都没点 = ' + sideLabel + '全体';
+          cell.appendChild(tip);
+        }
+      }
+      row.appendChild(cell);
+    });
+    host.appendChild(row);
+  });
+}
+
 function mainPane(){
   const wrap = document.createElement('div');
   wrap.style.display = 'flex';
@@ -768,6 +1060,7 @@ function mainPane(){
   TIERS.forEach(t=>grid.appendChild(tierCard(t.k)));
   wrap.appendChild(grid);
   wrap.appendChild(mulPanel());
+  wrap.appendChild(scopePanel());
   setTimeout(buildUnits, 0);
   return wrap;
 }
@@ -927,8 +1220,8 @@ function keepPane(){
   pClr.title = '把列表里的被动连同它们的「挂上」设置和行内人格一起清掉，下一场战斗重新采；BOSS 已有 buff 不受影响';
   pClr.addEventListener('click', async ()=>{
     const rows = passiveRows();
-    if(!rows.length){ toast('列表已经是空的'); return; }
-    if(!confirm('清空会把列表里这 '+rows.length+' 条被动连同它们的「挂上」设置和行内人格一起清掉。\nBOSS 已有 buff、敌对设置不受影响。\n\n继续？')) return;
+    const wasEmpty = rows.length === 0;
+    if(!wasEmpty && !confirm('清空会把列表里这 '+rows.length+' 条被动连同它们的「挂上」设置和行内人格一起清掉。\nBOSS 已有 buff、敌对设置不受影响。\n\n继续？')) return;
     pClr.disabled = true;
     try{
       const r = await fetch('/api/passiveclear?purge=1', { method:'POST' });
@@ -938,13 +1231,43 @@ function keepPane(){
         /* 后端已清掉 passive.*，本地同步，免得下次保存又写回去 */
         const p = parseLines(s.lines || '');
         cfg.passive = Object.keys(p.passive).map(k=>p.passive[k]);
-        buildPassiveRows(); refreshBadges();
-        toast('已清空我方被动列表（'+rows.length+' 条），本场战斗不再自动采集');
+        if(p.passiveScan === false) cfg.passiveScan = false;
+        buildPane(); refreshBadges();
+        toast(wasEmpty ? '被动列表已清空，自动采集已关闭' : '已清空我方被动列表（'+rows.length+' 条），自动采集已关闭');
       } else { toast('清空失败', true); }
     }catch(e){ toast('清空失败', true); }
     pClr.disabled = false;
   });
   pacts.appendChild(pClr);
+
+  const pScan = document.createElement('button');
+  pScan.className = 'pill mini' + (cfg.passiveScan === false ? '' : ' on');
+  pScan.textContent = cfg.passiveScan === false ? '采集：关' : '采集：开';
+  pScan.title = '自动采集我方被动。关掉之后这个列表不会再自己往里加东西（清空后就是关着的），点一下切换';
+  pScan.addEventListener('click', ()=>{
+    cfg.passiveScan = (cfg.passiveScan === false);
+    pScan.className = 'pill mini' + (cfg.passiveScan ? ' on' : '');
+    pScan.textContent = cfg.passiveScan ? '采集：开' : '采集：关';
+    markDirty();
+    toast(cfg.passiveScan ? '已打开自动采集，记得「保存并应用」' : '已关闭自动采集，列表不会再自己加东西，记得「保存并应用」');
+  });
+  pacts.appendChild(pScan);
+
+  /* 依赖自动补齐开关：被动描述里 [关键字] 提到的 buff 会自动补到单位身上 */
+  const pDeps = document.createElement('button');
+  pDeps.className = 'pill mini' + (cfg.passiveDeps === false ? '' : ' on');
+  pDeps.textContent = cfg.passiveDeps === false ? '补依赖：关' : '补依赖：开';
+  pDeps.title = '被动描述里 [关键字] 提到的 buff（比如 [LookingFuture]、[AccelBullet]、[FutureEyeOn]）在挂被动时自动补到单位身上；不补的话这些被动没有燃料，挂上去也是空转。dot 类（燃烧/出血/震颤/破裂/沉沦）不补，避免自残。点一下切换';
+  pDeps.addEventListener('click', ()=>{
+    cfg.passiveDeps = (cfg.passiveDeps === false);
+    pDeps.className = 'pill mini' + (cfg.passiveDeps ? ' on' : '');
+    pDeps.textContent = cfg.passiveDeps ? '补依赖：开' : '补依赖：关';
+    markDirty(); refreshBadges();
+    toast(cfg.passiveDeps
+      ? '已打开被动依赖自动补齐，记得「保存并应用」'
+      : '已关闭被动依赖自动补齐：被动描述里提到的 buff 不再自动补，需要自己在前面的 buff 列表里加，记得「保存并应用」');
+  });
+  pacts.appendChild(pDeps);
 
   const pAdd = document.createElement('button');
   pAdd.className = 'btn';
@@ -960,7 +1283,8 @@ function keepPane(){
   pacts.appendChild(pAdd);
 
   pp.appendChild(headEl('我方被动',
-    '点亮「挂上」后，每回合开始给我方单位补挂这条被动；身上已经有这条的会跳过，不会重复叠加。默认受「强化配置」里「我方出战人格」白名单约束，每行可单独指定人格', 'violet', pacts));
+    '点亮「挂上」后，每回合开始给我方单位补挂这条被动；身上已经有这条的会跳过，不会重复叠加。默认受「强化配置」里「我方出战人格」白名单约束，每行可单独指定人格。'
+    + '被动描述里 [关键字] 提到的 buff 会自动补到单位身上（右上「补依赖」可关），不补的话很多被动没有燃料、挂上去等于空转', 'violet', pacts));
 
   const phost = document.createElement('div');
   phost.id = 'passiveRows';
@@ -984,27 +1308,44 @@ function keepPane(){
   const vClr = document.createElement('button');
   vClr.className = 'btn btn-danger-soft';
   vClr.textContent = '清空列表';
-  vClr.title = '把采集到的我方 buff 连同「施加层数」「能力数值」一起清掉，下一场战斗重新采；BOSS 已有的不动';
+  vClr.title = '把当前分区（我方 / 敌方）采集到的 buff 连同「施加层数」「能力数值」一起清掉，下一场战斗重新采；另一侧和 BOSS 已有的不动';
   vClr.addEventListener('click', async ()=>{
-    const rows = (seen.buffValues||[]).length;
+    const foe = (bvSide === BV_FOE);
+    const rows = (seen.buffValues||[]).filter(b=>!!b.side === foe).length;
+    const who = foe ? '敌方' : '我方';
     if(!rows){ toast('列表已经是空的'); return; }
-    if(!confirm('清空会把这 '+rows+' 条 buff 连同「施加层数」「能力数值」一起清掉。\nBOSS 已有 buff、敌对设置不受影响。\n\n继续？')) return;
+    if(!confirm('清空会把这 '+rows+' 条'+who+' buff 连同「施加层数」「能力数值」一起清掉。\n'+(foe?'我方 buff 与 ':'')+'BOSS 已有 buff 不受影响。\n\n继续？')) return;
     vClr.disabled = true;
     try{
-      const r = await fetch('/api/buffvalue/clear?purge=1', { method:'POST' });
+      const r = await fetch('/api/buffvalue/clear?purge=1&side=' + (foe ? 'foe' : 'mine'), { method:'POST' });
       const st = await r.json();
       if(st && st.ok){
-        bvDraft.stack = {}; bvDraft.val = {};
+        const pre = foe ? 'f:' : 'm:';
+        Object.keys(bvDraft.stack).forEach(k=>{ if(k.indexOf(pre)===0) delete bvDraft.stack[k]; });
+        Object.keys(bvDraft.val).forEach(k=>{ if(k.indexOf(pre)===0) delete bvDraft.val[k]; });
         applyState(st, true);
-        toast('已清空我方 buff 数值列表（'+rows+' 条），本场战斗不再自动采集');
+        toast('已清空'+who+' buff 数值列表（'+rows+' 条），本场战斗不再自动采集'+who);
       } else { toast('清空失败', true); }
     }catch(e){ toast('清空失败', true); }
     vClr.disabled = false;
   });
   vacts.appendChild(vClr);
 
-  pv.appendChild(headEl('我方 buff 数值',
-    '改的是 buff 本身：「施加层数」= 这类 buff 加到我们身上时补到几层（够了就不再叠）；「能力数值」= 这条 buff 每项能力给多少（加成百分比、系数、触发概率之类）。失焦即生效，每回合复核一次', 'amber', vacts));
+  pv.appendChild(headEl('我 / 敌方 buff 数值',
+    '改的是 buff 本身：「施加层数」= 这类 buff 加到身上时补到几层（够了就不再叠）；「能力数值」= 这条 buff 每项能力给多少（加成百分比、系数、触发概率之类）。失焦即生效，每回合复核一次', 'amber', vacts));
+
+  const vside = document.createElement('div');
+  vside.id = 'bvSideTabs';
+  vside.style.display = 'flex';
+  vside.style.gap = '7px';
+  vside.style.marginBottom = '6px';
+  pv.appendChild(vside);
+  paintBvSideTabs(vside);
+
+  const vav = document.createElement('div');
+  vav.id = 'bvAvatars';
+  vav.className = 'bv-avatars';
+  pv.appendChild(vav);
 
   const vhost = document.createElement('div');
   vhost.id = 'bvRows';
@@ -1067,7 +1408,76 @@ function splitPersons(s){
   return out;
 }
 
-function personPicker(c){
+/* 名字 → 记录到的人格单位，用来把已选名字画成头像 */
+function findUnitByName(name){
+  const pools = [];
+  if(seen){
+    if(seen.units) pools.push(seen.units);
+    if(seen.liveUnits) pools.push(seen.liveUnits);
+  }
+  const nk = nameKey(name);
+  for(let i = 0; i < pools.length; i++){
+    const arr = pools[i] || [];
+    for(let j = 0; j < arr.length; j++){
+      const u = arr[j];
+      if(!u) continue;
+      if(String(u.name) === String(name) || nameKey(u.name) === nk) return u;
+    }
+  }
+  return null;
+}
+
+/* 头像格：有人像图就用图盖住文字，取不到就退回角色名 */
+function avatarTile(u, opt){
+  opt = opt || {};
+  const tag = unitTag(u);
+  const el = document.createElement(opt.onClick ? 'button' : 'span');
+  if(el.tagName === 'BUTTON') el.type = 'button';
+  el.className = 'ppick-av' + (opt.on ? ' on' : '') + (opt.small ? ' small' : '');
+  el.style.setProperty('--ac', SIN_COLOR[tag] || '#5a7a9a');
+  const nm = (opt.name != null) ? String(opt.name) : String((u && u.name) || tag);
+  el.title = opt.title || nm;
+
+  const th = document.createElement('span');
+  th.className = 'av-thumb';
+  const f = document.createElement('span');
+  f.className = 'av-face'; f.textContent = tag;
+  th.appendChild(f);
+
+  const pid = (u && typeof u.persona === 'number' && u.persona >= 0) ? u.persona : (u ? u.id : null);
+  if(typeof pid === 'number' && pid >= 0){
+    const img = document.createElement('img');
+    img.className = 'av-img'; img.alt = ''; img.decoding = 'async';
+    let tries = 0;
+    const load = ()=>{ img.src = 'persona/' + pid + '.png' + (tries ? '?r=' + Date.now() : ''); };
+    img.addEventListener('load', ()=>{ f.style.display = 'none'; el.classList.add('has-face'); });
+    img.addEventListener('error', ()=>{ if(tries++ < 3) setTimeout(load, 2500); else img.remove(); });
+    load();
+    th.appendChild(img);
+  }
+  el.appendChild(th);
+
+  const lb = document.createElement('span');
+  lb.className = 'av-nm';
+  /* 格内只写最短识别名（首段，超 6 字截断），全名仍留在 title 里 */
+  let show = nm;
+  if(!opt.small){
+    const seg = (nm.trim().split(/\s+/)[0] || nm);
+    show = seg.length > 6 ? (seg.slice(0, 6) + '…') : seg;
+  }
+  lb.textContent = show;
+  el.appendChild(lb);
+
+  if(opt.on){
+    const ck = document.createElement('span');
+    ck.className = 'av-tick'; ck.textContent = '✓';
+    el.appendChild(ck);
+  }
+  if(opt.onClick) el.addEventListener('click', opt.onClick);
+  return el;
+}
+
+function personPicker(c, onDone){
   const cell = document.createElement('div');
   cell.className = 'ppick';
 
@@ -1127,9 +1537,16 @@ function personPicker(c){
       picked.forEach(name=>{
         const chip = document.createElement('span');
         chip.className = 'pchip';
-        const t = document.createElement('span');
-        t.textContent = name;
-        t.title = name;
+        const uu = findUnitByName(name);
+        let t;
+        if(uu){
+          chip.classList.add('has-av');
+          t = avatarTile(uu, {small:true, name:name, title:name});
+        }else{
+          t = document.createElement('span');
+          t.textContent = name;
+          t.title = name;
+        }
         const x = document.createElement('button');
         x.type = 'button'; x.className = 'pchip-x'; x.textContent = '×';
         x.title = '移除 ' + name;
@@ -1154,22 +1571,27 @@ function personPicker(c){
       e.textContent = '还没记录到人格，先进一场战斗';
       list.appendChild(e);
     }else{
+      /* 头像格：一人一格，名字只作小标签 */
+      const grid = document.createElement('div');
+      grid.className = 'ppick-avatars';
       units.forEach(u=>{
         const name = String(u.name==null?'':u.name);
         const on = hasName(picked, name);
-        const b = document.createElement('div');
-        b.className = 'pill mini' + (on ? ' on' : '');
-        b.textContent = name + ' · ' + u.id;
-        b.title = on ? ('点一下取消 ' + name) : ('点一下选上 ' + name);
-        b.addEventListener('click', ()=>{
-          const cur = splitPersons(c.persons);
-          const i = cur.findIndex(x=>String(x)===name || nameKey(x)===nameKey(name));
-          if(i>=0) cur.splice(i,1); else cur.push(name);
-          c.persons = cur.join(',');
-          paint(); markDirty(); refreshBadges();
+        const tile = avatarTile(u, {
+          on: on,
+          name: name || ('#' + u.id),
+          title: (on ? '点一下取消 ' : '点一下选上 ') + name + '\nID ' + u.id,
+          onClick: ()=>{
+            const cur = splitPersons(c.persons);
+            const i = cur.findIndex(x=>String(x)===name || nameKey(x)===nameKey(name));
+            if(i>=0) cur.splice(i,1); else cur.push(name);
+            c.persons = cur.join(',');
+            paint(); markDirty(); refreshBadges();
+          }
         });
-        list.appendChild(b);
+        grid.appendChild(tile);
       });
+      list.appendChild(grid);
     }
 
     if(!skipManual) manInp.value = picked.join(',');
@@ -1186,7 +1608,7 @@ function personPicker(c){
     addBtn.classList.toggle('on', open);
     if(open) paint();
   });
-  doneBtn.addEventListener('click', close);
+  doneBtn.addEventListener('click', ()=>{ close(); if(onDone) onDone(); });
   clearBtn.addEventListener('click', ()=>{ c.persons = ''; paint(); markDirty(); refreshBadges(); });
 
   paint();
@@ -1213,7 +1635,7 @@ function buildKeepRows(){
 
     const nm = document.createElement('div');
     nm.className = 'bname';
-    const title = c.name || ('关键字 ' + c.kw);
+    const title = bvBuffLabel({kw:c.kw, enum:bvEnumOfKw(c.kw), name:c.name});
     nm.innerHTML = '<div class="t">' + esc(title) + '</div><div class="s">#' + esc(c.kw) + '</div>';
     row.appendChild(nm);
 
@@ -1282,6 +1704,11 @@ function passiveRows(){
 function buildPassiveRows(){
   const host = document.getElementById('passiveRows');
   if(!host) return;
+  /* 来源标注要靠全量目录，第一次进来顺手拉一次，拉不到就退回本场采集到的人格名 */
+  if(!catalogPassiveIdx && !ownerAutoTry && !catalogBusy && !catalogErr){
+    ownerAutoTry = true;
+    loadCatalog(false).then(ok=>{ if(ok) buildPassiveRows(); });
+  }
   host.innerHTML = '';
   const rows = passiveRows();
   if(rows.length === 0){
@@ -1306,6 +1733,26 @@ function buildPassiveRows(){
     let html = '<div class="t">' + esc(title) + '</div><div class="s">' + esc(sub) + '</div>';
     if(r.desc) html += '<div style="margin-top:4px;font-size:12px;line-height:1.45;opacity:.62">' + esc(r.desc) + '</div>';
     nm.innerHTML = html;
+
+    /* 来源：这条被动是哪个人格 / 哪个 BOSS 带的，标在条目最底下 */
+    const ownBox = ownerBoxOf(ownerOfPassive(r.id, r.owners));
+    if(ownBox) nm.appendChild(ownBox);
+
+    /* 依赖体检：和「被动 / Buff 指派」页同一套判断，标出这条被动需要补哪些 buff */
+    if(r.desc){
+      const depTags = asgDepInfo(r.desc);
+      if(depTags.length){
+        const depBox = document.createElement('div');
+        depBox.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;';
+        depTags.forEach(t=>{
+          const chip = document.createElement('span');
+          chip.style.cssText = 'font-size:10.5px;line-height:1.55;padding:1px 6px;border-radius:999px;border:1px solid ' + t.c + '44;background:' + t.c + '12;color:' + t.c + ';white-space:normal;max-width:100%;';
+          chip.textContent = t.t;
+          depBox.appendChild(chip);
+        });
+        nm.appendChild(depBox);
+      }
+    }
     row.appendChild(nm);
 
     const tg = document.createElement('button');
@@ -1341,47 +1788,1152 @@ function buildPassiveRows(){
 }
 
 /* ── 我方 buff 数值 ─────────────────────── */
-const bvDraft = { stack:{}, val:{} };
-let _bvSig = null;
+/* 能力项标签：Lang/BuffAbilities.json 的中文模板 + 原版数值，拼成人话 */
+function bvFmtNum(v, percent){
+  let n = Number(v);
+  if(!isFinite(n)) return String(v);
+  if(percent) n = n * 100;
+  n = Math.round(n * 1000) / 1000;
+  let s = String(n);
+  if(n > 0) s = '+' + s;
+  return s;
+}
+/* 能力项中文名：① 有中文模板用模板 ② 整串精确表 ③ 词根切分兜底 ④ 原名 */
+const BV_ABILITY_ZH = {
+  'SpeedAdderAsStack':'速度加成（按层数）',
+  'Breath':'呼吸',
+  'SkillPowerResultAdderAsStack':'技能威力加成（按层数）',
+  'Tier2SkillPowerResultAdderAsStack':'二阶技能威力加成（按层数）',
+  'SwordPlayOfTheBlade':'本国剑术',
+  'AcummulateAlcoholKimPersonal':'累积酒精（金·专属）',
+  'AccumulateAlcoholKimPersonal':'累积酒精（金·专属）',
+  'GiveBuffOnRSAlcoholKimPersonal':'拼点成功时给予「追悼酒」（金·专属）',
+  'DefaultSkillCriticalDmgMultiplierViaBuffCheckDevideByStack':'暴击伤害倍率（按层数均分·经效果判定）',
+  'ParryingResultAdderAlcoholKimPersonal':'拼点结果加成（金·专属）',
+  'LoseStackOnRoundEnd':'回合结束时失去层数',
+  'TiedRopeHongluTargetToTextTiedWithRopeID':'目标拉到押送绳文本（鸿璐）',
+  'ParryingResultAdderViaBuffCheck':'拼点结果加成（经效果判定）',
+  'GiveBuffOnSucceedAttackTiedWithRopeID':'攻击成功时给予（与押送绳绑定）',
+  'DestroyEachOtherBuffTiedWithRopeID':'互相销毁绑定效果（与押送绳绑定）',
+  'GiveBuffOnSTWithLimitCount_2':'使用技能时给予（上限 2 次）',
+  'GiveBuffOnBattleEnd':'战斗结束时给予',
+  'LoseAllStackOnBattleEnd':'战斗结束时失去全部层数',
+  'AtkAdderByStack':'攻击加成（按层数）',
+  'GiveBuffOnSAWithLimitCount_2':'攻击成功时给予（上限 2 次）',
+  'LoseStackBladelineagePride':'失去层数（剑血脉·傲慢）',
+  'DefaultAtkSkillAtkDamageMultiplierByStackWithLimit_10':'攻击技能伤害倍率（按层数·上限 10）',
+  'DefenseParryingReducerWindBladeIshmael_2_1_5':'防御拼点削减（风刃·以实玛利 2/1/5）',
+  'GiveBuffOnREPerStack':'回合结束时按层数给予',
+  /* 堂吉诃德·黑派（8 号镜牢 BOSS）：告警——标识本身看不出来，这里直接写清功能 */
+  'NoirShieldUpDonQuixote':'护盾：体力上限(层数/5)%',
+  'ChangeToSuperCoinIfDefaultAttackSkillViaBuffCheck':'基础攻击硬币转为不可摧毁（≥25 层）',
+  'IgnoreBreakExceptForcedCaseViaBuffCheck':'不陷入混乱（不含强制·≥40 层）',
+  'NoirHaloEffectDonQuixote':'漆黑之神光环特效',
+  'OathFieldDonQuixote':'保存神域·领域主效果',
+  'OathFieldAuraToAlly':'神域光环：友方获体力上限护盾',
+  'OathFieldAuraToLeNoirAlly':'神域光环：黑派友方攻防等级+',
+  'OathFieldAuraToEnemy':'神域光环：敌方减速/震颤易伤',
+  'OathFieldMapEffect':'神域领域：全场铺开',
+  /* 通用高频能力项 */
+  'AtkDamageMultiplier':'造成的伤害%',
+  'AtkAndTakeAtkDamageMultiplier':'造成与受到伤害%',
+  'MaxHpMultiplier':'体力上限%',
+  'GiveBuffOnSucceedAttack':'攻击成功时给予效果',
+  'SlotWeightAdder':'行动槽权重加成',
+  'CoinReuse':'硬币重复投掷',
+  'ParryingResultAdder':'拼点威力加成',
+  'SkillPowerResultAdder':'技能威力加成',
+  'ClashCountAdder':'拼点次数加成',
+  'IgnoreBreak':'无视混乱',
+  'ToggleSkill':'技能切换',
+  'NoirAlly':'黑派友方',
+  /* 实采 + Lang 占位里翻不出来的（蜘蛛巢/镜牢 BOSS 常用） */
+  'FutureEyeOnRodionLimitPerTurn':'未来视·罗佳（每回合上限）',
+  'FutureEyeOnRodion':'未来视（罗佳）',
+  'TakeAtkDamageMultiplierByStack':'受到伤害%（按层数）',
+  'TakeAtkDamageMultiplier':'受到伤害%',
+  'AtkDamageMultiplierByStack':'造成伤害%（按层数）',
+  'DefAdderByStack':'防御等级加成（按层数）',
+  'DefAdderByStackCeilToInt':'防御等级加成（按层数·向上取整）',
+  'DefAdder':'防御等级加成',
+  'AtkAdder':'攻击等级加成',
+  'AtkAdderIfNotDamagedPrevTurn':'上一回合未受伤则攻击等级加成',
+  'AtkAndDefAdder':'攻击与防御等级加成',
+  'MaxSpeedAdder':'最大速度加成',
+  'MinSpeedAdder':'最小速度加成',
+  'MaxSpeedAdderIncludeFirstTurn':'最大速度加成（含首回合）',
+  'MinSpeedAdderIncludeFirstTurn':'最小速度加成（含首回合）',
+  'PlusCoinScaleAdder':'正面硬币威力加成',
+  'MinusCoinScaleAdder':'负面硬币威力加成',
+  'CoinScaleAdderByAtkType':'硬币威力加成（按攻击类型）',
+  'SkillPowerAdder':'技能威力加成',
+  'DefSkillPowerResultAdder':'防御技能威力加成',
+  'TakeHpHealMultiplier':'受到治疗量%',
+  'TakeBuffTurnAdder':'受到效果持续回合+',
+  'LoseTurnOnRoundEnd':'回合结束时减少持续回合',
+  'CantRecoverMpOverValue':'理智恢复不超过上限值',
+  'RemoveFirstBreakSection':'移除首次混乱区间',
+  'ResistAdderForLastBoss':'抗性加成（最终 BOSS）',
+  'SupportProtect':'支援保护',
+  'GoldenOpportunity':'黄金机会',
+  'Unknown':'未知能力（语言包缺条目）'
+};
+/* buff 中文名总表（2104 条）：直接取自游戏 Lang 包 LLC_zh-CN/Bufs*.json 的 id→name，
+   键就是 BUFF_UNIQUE_KEYWORD 的枚举名。配置台所有 buff 名字先查这张表，
+   查不到才退回运行时采集到的名字，再退回英文枚举名 */
+const BV_BUFF_ZH = {
+"A1c971a":"喷涌的暴怒","A1c971b":"蔓延的忧郁","A1c971c":"不息的暴食","A1c971d":"吐出的呼吸",
+"A1c971e":"伤中之伤","A1c971f":"慵懒的怠惰","AStrokeOfDeath":"绝命","ATL_Agility":"再快点！",
+"ATL_Breath":"再准点！","ATL_EndureCombustion":"烧伤抗性","ATL_EndureLaceration":"流血抗性","ATL_Target":"拿下他！",
+"AaCePaBa":"强迫","AaCePbBa":"苍白的噪音","AaCePbBb":"噪音恐慌","AaCePbBc":"不洁",
+"AaCePbBd":"不洁","AaCePbBe":"报复","AaCePbBf":"报复","AaCePbBg":"怨恨",
+"AaCePbBh":"怨恨","AaCePbBi":"大哥的试炼","AaCePcBa":"标识","AaCePcBb":"荧光灯碎片",
+"AaCePcBc":"盲目","AaCePcBe":"苍白恐慌","AaCePcBf":"苍白恐慌","AaCePcBg":"幼虫",
+"AaCePcBh":"绿色黏液","AaCePcBi":"粗重喘息","AaCePcBj":"猎物标记","AaCePcBk":"捆缚",
+"AaCePcBl":"捕获","AaCePcBn":"不可抗拒的命令","AaCePcBo":"比普的自我","AaCePcBp":"斯达巴克的自我",
+"AaCePcBq":"魁魁格的自我","AaCePcBr":"援护护盾","AaCePcBs":"援护防御","AaCePcBt":"援护攻击",
+"AaCeSeBa":"嚯！嚯！嚯！","AaCeSeBb":"我要把你做成礼物！","AaCfPaBa":"丧失","AaCfPaBa_Alt1":"无尽的丧失感",
+"AaCfPaBa_Alt2":"斩首希斯克利夫","AaCfPbBa":"爆发的忧郁","AaCfPbBb":"爆发的嫉妒","AaCfPbBc":"爆发的暴怒",
+"AaCfPbBd":"深切的丧失感","AaCfPbBe":"猎物标识","AaCfPbBf":"自卑感","AaCfPbBg":"凌乱的绘画",
+"AaCfPbBh":"凌乱的绘画","AaCfPbBi":"憎恶","AaCfPbBj":"憎恶","AaCfPcBa":"觉悟",
+"AaCfPcBa_Alt1":"宣泄的暴怒","AaCfPcBa_Alt2":"斩首希斯克利夫","AaCfPcBa_Alt3":"爱与憎","AaCfPcBa_Alt4":"褪色的约定",
+"AaCfPcBa_Alt5":"褪色的约定","AaCfPcBb":"管家的标记","AaCfPcBc":"束缚法","AaCfPcBe":"深切的丧失感",
+"AaCfPcBf":"未能释怀的怅惘","AaCfPcBg":"泄愤对象","AaCfPcBh":"充满痛苦的暴怒","AaCfPcBi":"高温装置",
+"AaCfPcBiv2":"高温装置","AaCfPcBm":"苦痛之雷","AaCfPcBn":"撕碎的心","AaCfPcBo":"觉悟",
+"AaCfPcBp":"靠近的勇气","AaCfPcBq":"被撕碎的心","AaCfPcBr":"愿她…在苦痛中醒来！","AaCfPcBs":"别妨碍我",
+"AbyssalVitality":"深海的生命力","AccelBullet":"加速弹","Acclamation_LowMorale":"山庄的回响","Acclamation_Panic":"山庄的回响",
+"AccumulatedPast":"累积的过去","AccumulatedPastMirror":"累积的过去","AccumulatedPastSinner":"累积的过去","ActivatedEgoPassive":"E.G.O被动技能",
+"AengduNewArm":"鬼怪之臂","AengduNewArmIshmael":"鬼怪之臂","Aengdu_Lowmorale":"怨恨","Aengdu_Panic":"怨恨",
+"AffectionTeddy":"依恋","AgainstMyWill_LowMorale":"“杀、杀…杀了我…”","AgainstMyWill_Panic":"“杀、杀…杀了我…”","Aggressive":"本能",
+"AggressiveBokgak":"本能","Aggro":"挑衅值","Agility":"迅捷","AimForTheGoal":"瞄准目标",
+"AlcoholKimPersonal":"追悼酒","AllSetForShooting":"射击准备完毕","AlriuneEGOThey":"余香","AlriuneEGOWe":"花瓣",
+"AlriuneGift":"粉红之花的余香","AlriunePetal":"花瓣","AlriuneSillage":"余香","AlriuneSillageMirror":"余香",
+"AmberDamageDown":"怠惰伤害弱化","AmberDamageUp":"怠惰伤害强化","AmberResistDown":"怠惰抗性弱化","AmberResistUp":"怠惰抗性强化",
+"AmberResultDown":"怠惰威力降低","AmberResultUp":"怠惰威力提升","AmberTakeDamageDown":"怠惰守护","AmberTakeDamageUp":"怠惰易损",
+"Anger_LowMorale":"愤怒","Anger_Panic":"愤怒","AngryBlackYarn":"古老捕食者的本能","AntiSheepGround":"对羊接地插头",
+"ArcanaQueenOfHate":"魔法阿卡纳","ArrowInTheEyeFau":"刺入之矢","ArrowShiFau":"箭矢-死","ArtifactBeeSting":"穿刺标枪[胡蜂针]",
+"Assemble":"狂信","AssemblePersonality":"狂信","AttackDmgDown":"伤害弱化","AttackDmgUp":"伤害强化",
+"AttackDmgUp_Weak":"脆弱攻击伤害强化","AttackDown":"攻击等级降低","AttackLevelAdder":"攻击等级 +","AttackUp":"攻击等级提升",
+"AzureDamageDown":"忧郁伤害弱化","AzureDamageUp":"忧郁伤害强化","AzureResistDown":"忧郁抗性弱化","AzureResistUp":"忧郁抗性强化",
+"AzureResultDown":"忧郁威力降低","AzureResultUp":"忧郁威力提升","AzureTakeDamageDown":"忧郁守护","AzureTakeDamageUp":"忧郁易损",
+"B3FreshMob":"没有褶皱的皮革","BabayagaTimeLimit":"迫近的芭芭雅嘎","BackstreetsNight_LowMorale":"后巷深宵","BackstreetsNight_Panic":"后巷深宵",
+"BandageOfTheBoundKing":"受缚之王的绷带","BattleFieldKnow":"掌握战况","BattleSense":"底力","BattlefieldHorse":"号令",
+"BearClawWound":"被撕裂的色彩[红色]","BearClawWoundAlly":"被撕裂的色彩[红色]","BeastEyesAlly":"过热","BeastEyes_LowMorale":"猛兽本能-士气低落",
+"BeastEyes_Panic":"猛兽本能-陷入恐慌","BeeSting":"穿刺标枪[蜂针]","BeingGolden":"金光","BestWelfareTeamCaptain":"福利部队长",
+"BestWelfareTeamMember":"福利部优秀员工","BeyondDespair":"超越绝望之人","BigWelcome":"盛情款待","Binding":"束缚",
+"BirdCage":"炙热鸟笼","BitOfEmotion":"情感共享","BlackCloud":"黑云","BlackCloudBlade":"黑云刀",
+"BlackCloudBladeEnemy":"黑云刀","BlackNightmare":"指令成瘾","BlackNightmareYisang":"指令成瘾","BlackStigmata":"罪恶感",
+"BlackStigmata_LowMorale":"罪恶感","BlackStigmata_Main":"罪恶感","BlackStigmata_Panic":"罪恶感","BlackStigmata_Sub":"罪恶感",
+"BlackTearsAlly":"深泪","BlackWingHole":"黑之翼","BlackWingHoleFaust":"黑之伞","BlackYarnEX_LowMorale":"丧子之物",
+"BlackYarnEX_Panic":"丧子之物","BlackYarn_LowMorale":"丧子之物","BlackYarn_Panic":"丧子之物","BladeResultUpTier1":"本国剑-传授洗法",
+"BladeResultUpTier2":"本国剑-传授刺法","BladelineagePride":"杀手本位","Blame_LowMorale":"迁怒","Blame_Panic":"迁怒",
+"Blandishment":"理所应当的信念","BlandishmentShinEnemyDelete":"心-???","Blandishment_Enemy":"理所应当的信念","Blandishment_Shin":"心-代行",
+"Blandishment_Shin_Enemy":"心-空","BlessingAlly":"加护","BlessingOfIndexPrescriptAlly":"指令加护","BlessingOfIndexPrescriptEnemy":"指令加护",
+"BlindFaith_LowMorale":"指令崩坏的危机","BlindFaith_Panic":"指令崩坏的危机","BloodArmor":"硬血","BloodArmorCasting":"硬血铸造",
+"BloodArmorMeursault":"硬血甲胄","BloodArmorPersonalityFirst":"硬血","BloodArmorPersonalitySecond":"硬血II","BloodArmorPersonalityThird":"硬血III",
+"BloodArmor_2nd":"硬血II","BloodArmor_3rd":"硬血III","BloodBranch":"盲血","BloodDinner":"血宴",
+"BloodDinner_Accumulation":"消耗血宴总数","BloodDinner_Common_Accumulation":"共用消耗血宴总数","BloodPocket":"血囊","BloodPocket_LowMorale":"渴血",
+"BloodPocket_Panic":"渴血","BloodScissor":"染血的剪刃","BloodScissorPersonalityFirst":"染血的剪刃","BloodScissorPersonalitySecond":"染血的剪刃II",
+"BloodScissorPersonalityThird":"染血的剪刃III","BloodScissorScars":"深度裂伤","BloodScissorThree":"染血的剪刃III","BloodScissorTwo":"染血的剪刃II",
+"BloodShooting":"血猎！！","BloodborneDOQ":"骑士骨血","BloodringUp_LowMorale":"呈血","BloodringUp_Panic":"呈血",
+"Bloodthirst":"血之渴望","BloodthirstHard":"血之渴望","BloodyCrave":"血色的渴求","BloodyHand":"染血之手",
+"BloodyHandGregFirst":"染血之手","BloodyHandGregSecond":"染血之手II","BloodyHandGregThird":"染血之手III","BloodyHand_2nd":"染血之手II",
+"BloodyHand_3rd":"染血之手III","BloodyMucus":"洗礼[赤红]","BloodyMucusAlly":"洗礼[赤红]","BloomingRose":"绽放的罪孽",
+"BloomingThorns":"绽放荆棘","BloomingThornsRodionFirst":"绽放荆棘","BloomingThornsRodionSecond":"绽放荆棘II","BloomingThornsRodionThird":"绽放荆棘III",
+"BloomingThorns_2nd":"血编荆棘","BloomingThorns_3rd":"血塑荆棘","Blue":"眼泪","BlueSand":"青沙",
+"BlueSand_LowMorale":"青沙","BlueSand_Main":"青沙","BlueSand_Panic":"青沙","BlueSand_Sub":"青沙",
+"Blue_LowMorale":"抑郁","Blue_Panic":"抑郁","BoldBrushstrokes":"果敢的笔触","BoldBrushstrokesRodion":"果敢的笔触",
+"BoneBladeTheRings":"作品名：法西娅","BoneNail":"卑贱之物(l'abject)","BoneNailSinclair":"卑贱之物(l'abject)","BongukGiftEnhance":"本国剑-传授击法",
+"BoseProjektil":"撕裂的回忆","BoseProjektilReplica":"撕裂的回忆","Bothersome":"切斩","BrandedKimSatgat":"烙印[奴]",
+"BreakthroughHorse":"踏破敌阵","Breath":"呼吸法","BreathLoss_LowMorale":"紊乱的呼吸","BreathLoss_Panic":"紊乱的呼吸",
+"BreathSupport":"决战的呼吸法","BudgetBulletPropellant":"推进弹","BuffetDream":"吱咿的记忆","BuffetDream1":"吱咿的记忆",
+"BuffetDream2":"吱咿的记忆","BuffetDream3":"吱咿的记忆","BuffetDream4":"吱咿的记忆","BuffetDream5":"吱咿的记忆",
+"BuffetDreamEnd":"我是…“吱咿”","BuffetFailed":"虚脱","BuffetField":"呕吐物(Le Vomissement)","BuffetField_0":"呕吐物(Le Vomissement)",
+"BuffetField_1":"呕吐物(Le Vomissement)","BuffetField_2":"呕吐物(Le Vomissement)","BuffetFriendShield":"辅佐","BuffetGold":"黄金启示",
+"BuffetGoldenClothes":"黄金寿衣","BuffetResolve":"决断","BuffetRevival":"赤红之神的声音","BuffetRouge":"狂暴[欲望]",
+"BuffetScruple":"吱咿的经验","BuffetShoes":"粉色玛丽珍鞋","BuffetSick":"痛苦之袋","BuffetSinclair":"狂暴",
+"BuffetThirst":"迫切的饥饿","Buffet_LowMorale":"无法忘记的痛苦","Buffet_Panic":"无法忘记的痛苦","Bull_BuzzingEmotion":"飘忽不定的情绪",
+"Bull_FadedHeat":"片刻冷静","Bull_Fever":"狂热","Bull_ReinforcedSadness":"愈加膨胀的哀伤","Bull_Sadness":"尚未释怀的哀伤",
+"Bullet":"弹药","BulletFreischutz":"未使用","BulletGodok":"弹药-孤独","BulletHole":"灰色子弹",
+"BulletJoesu":"弹药-罪犯","BulletLament":"生蝶·亡蝶","BulletPropellant":"虎标弹","BulletPropellantAlly":"虎标弹",
+"BulletPropellantSpecial":"猛虎标弹","BulletPropellantSpecialAlly":"猛虎标弹","BulletWoundHole":"枪伤","Bullet_Crab":"蟹壳废料弹",
+"Bullet_LogicAtelier":"弹药-逻辑工作室","BurningMatch":"第四根火柴之焰","BurningWoundRien":"灼烧着的伤口","BurningWoundRien_Mask":"里恩的假面",
+"BurningWoundYisang":"灼烧着的伤口","BurningWoundYisangMask":"遮盖伤口的假面","Burst":"破裂","BurstAgility":"咒杀【迅捷】",
+"BurstPoison":"咒杀【剧毒】","BurstProtection":"破裂守护","BurstStop":"咒杀【勿动】","BurstSuppress":"咒杀【掣肘】",
+"BurstVulnerable":"破裂易损","BurstVulnerableZilu":"崩坏印记","BurstWave":"咒杀【衰亡】","BurstWeakness":"咒杀【弱化】",
+"BurstZilu":"咒杀【破】","CallOfSea_LowMorale":"同族的呼唤","CallOfSea_Panic":"同族的呼唤","CalmAnalysisMoses":"冷静分析",
+"CanDuelGuard":"可拼点防御","CandyForCharon":"糖果？","CandyForCharon_LowMorale":"糖果","CandyForCharon_Panic":"糖果",
+"CaseOverheating":"过热的棺","CentipedePoison":"百足剧毒","CentralCommandTeamCaptain":"中央本部队长","CeremonialNail":"钉[刑罚]",
+"Charge":"充能","ChargeBodyArt":"活体材料","ChargeForceField":"充能力场","ChargeKhaki":"漂流惯性",
+"ChargeKhakiAlly":"漂流惯性","ChargeLoad":"载荷","ChargeNoir":"保存","ChargeNoirAlly":"保存",
+"ChargeRouge":"搏动","ChargeRougeAlly":"搏动","ChargedSting":"电荷针","ChasingArcana":"咏唱-阿卡纳光破斩",
+"ChasingArcanahard":"咏唱-阿卡纳光破斩","CheerUpXichun":"援","Chesed_Mercy":"Chesed的慈悲","ChickenFightlust":"血斗本能",
+"ChickenStance":"血炎","ChoSuperCharge":"超亚光蓄能","ChoiSword_LowMorale":"显影的记忆","ChoiSword_Panic":"显影的记忆",
+"ChoiSwordsmanship":"本国剑术[肉]","ChoiSwordsmanshipMany":"本国姿态-狩虎","ChoiSwordsmanshipOne":"本国姿态-狩熊","ChoiSwordsmanshipShield":"布面甲[肉]",
+"Choice_1030301":"事件效果","Choice_1030501":"事件效果","Choice_1031001":"事件效果","Choice_1040301":"未知的伤口",
+"Choice_901001":"燎原","Choice_901007":"惜别","Choice_901009":"眩目","Choice_901010":"放空",
+"Choice_901019":"秽物","Choice_90103301":"挣扎","Choice_90103402":"安心","Choice_90104001":"理解",
+"Choice_9010400101":"觉悟","Choice_90104002":"思慕","Church_LowMorale":"教团","Church_Panic":"教团",
+"Cianjing":"弦惊","CleanUp_LowMorale":"整理强迫","CleanUp_Panic":"整理强迫","CloudWall":"云障",
+"Coffin":"棺","ColdAirDOQ":"寒冷","ColdBlackTear":"漆黑冰冷之泪","Collage_LowMorale":"混杂的记忆",
+"Collage_Panic":"混杂的记忆","CollapseAmpoule":"崩解安瓿","CollapsedPride":"崩溃的自尊","ComboSkill":"连",
+"ComboWedge":"胜机","ComboWedgeDawn":"黎明纽带","Combustion":"烧伤","ComeForwardToTheKing":"觐见之时",
+"CommonExit":"脱离战场","Complacency":"过热","ConcentratedAttack":"集中攻击","ConcentratedAttackMeursault":"集中攻击-默尔索",
+"ConcussionWei":"脑震荡","ConcussionYisang":"脑震荡","CondensedBlood":"污血","CondensedBloodRefraction":"龙血",
+"ConfessionSecondPhase":"告解的证据","ConfessionThirdPhase":"〜","ConfinementOfGoldenBranch":"金枝的强制调律","ConnectedPlug":"连接的插头",
+"ConnectionError_LowMorale":"同步错误","ConnectionError_Panic":"同步错误","ContemptPersonality":"视线的轻蔑","ContemptReplica":"轻蔑",
+"ContemptRyoshu":"轻蔑","CountSkillMidOutis":"愈加炽热的兴致","CoverAttack":"援护攻击","CoveringFire":"锁定目标",
+"CrazyWei":"狂化","CrazyWeiBokGak":"狂化","Crazy_LowMorale":"疯狂","Crazy_Panic":"疯狂",
+"CriHurtNightStiletto":"深度创伤","CrimsonDamageDown":"暴怒伤害弱化","CrimsonDamageUp":"暴怒伤害强化","CrimsonResistDown":"暴怒抗性弱化",
+"CrimsonResistUp":"暴怒抗性强化","CrimsonResultDown":"暴怒威力降低","CrimsonResultUp":"暴怒威力提升","CrimsonTakeDamageDown":"暴怒守护",
+"CrimsonTakeDamageUp":"暴怒易损","CriticalDamageUp":"暴击伤害强化","CriticalDmgUpVespa":"闪蜂光剑术-环刀","Cromer_Boredom":"接受痛苦吧！",
+"Cromer_Ecstasy":"狂喜","Cromer_Madness":"纯粹","Cromer_Target":"执柄者的凝视","CrushMarks":"破碎痕",
+"CrushMarks_LowMorale":"破碎痕","CrushMarks_Main":"破碎痕","CrushMarks_Panic":"破碎痕","CrushMarks_Sub":"破碎痕",
+"CtrlTeamCaptain":"控制部队长","Cubism_LowMorale":"过时的艺术","Cubism_Panic":"过时的艺术","CuredFilm":"硬化屏障",
+"Curse":"诅咒","CursePackage":"诅咒包裹","CursedBlessing":"绝望的试炼","CutbondRyoshu":"无我",
+"CutoffRyoshu":"切丝","Cycle":"业报","CyclingKarma":"业报轮回","DOQ_LowMorale":"蜂巢意识",
+"DOQ_Panic":"蜂巢意识","DamageOverTime":"持续损伤","DamagedFabric":"已被裁断","DarkBeastSnake_LowMorale":"暗臂",
+"DarkBeastSnake_Panic":"暗臂","DarkBeast_LowMorale":"暗算","DarkBeast_Panic":"暗算","DarkFlame":"黑焰",
+"DarkHongluParryGahwan":"多么可憎啊，兄长。","DarkHongluQiuAndHonglu":"践行霸道之人","DarkHongluTeaching":"贯彻","DarkHonglu_Ai":"喜、乐、哀",
+"DarkHonglu_EGOResourceup":"纵使令千万人血流成河…","DarkHonglu_Le":"喜、乐","DarkHonglu_Nu":"喜、乐、哀、怒","DarkHonglu_Xi":"喜",
+"DaughterEducationSpider":"仔细看好，闺女！","DaughterEducationSpiderOutis":"仔细看好，闺女！","Daunted_LowMorale":"畏缩(士气低落)","Daunted_Panic":"畏缩",
+"DawnFaust":"正午","DawnFaustDying":"孤独的正午","DawnGregor":"自黎明至黄昏","DawnGregorDying":"燃烧的黄昏",
+"DawnLight":"迎接黎明","DawnOfficeStigmaSOne":"黎明之火","DawnOfficeStigmaSThree":"黎明之火","DawnOfficeStigmaSTwo":"黎明之火",
+"DawnOfficeStigmaYOne":"炎蝶之棺","DawnOfficeStigmaYThree":"炎蝶之棺","DawnOfficeStigmaYTwo":"炎蝶之棺","DawnOffice_LowMorale":"黎明事务所",
+"DawnOffice_Panic":"黎明事务所","DawnTeam":"黎明事务所","DeadEGOResource":"遗留的意志","Decay":"腐化外皮",
+"DecoyRegenerated":"再生","DecreamentalDefense":"严重的负伤","DeepAngry_LowMorale":"郁愤","DeepAngry_Panic":"郁愤",
+"DeepEvilHeart_LowMorale":"邪心深重","DeepEvilHeart_Panic":"邪心深重","DefenseBug":"防御害虫[蜚蠊]","DefenseDown":"防御等级降低",
+"DefenseUp":"防御等级提升","DefensiveStance":"防御姿态","DeliciousSauce":"黄金秘传酱汁","DelusionGregBigBird":"眩惑",
+"DelusionGregBigBird_LowMorale":"眩惑","DelusionGregBigBird_Main":"眩惑","DelusionGregBigBird_Panic":"眩惑","DelusionGregBigBird_Sub":"眩惑",
+"DelusionHohenheimBigBird":"眩惑","DerivativeHugeIrritation":"心-天退星","Desire":"欲望","DesireToSave_LowMorale":"善意之心",
+"DesireToSave_Panic":"善意之心","DespairAlly":"绝望","DespairKnightEGOAlly":"被遗忘骑士之剑","DespairKnightEGOMind":"磨灭的自尊",
+"DespairKnightEGOProtect":"骑士的庇护","DespairKnightEGOSword":"泪锋之剑","DesperadoBuff":"亡命之徒","DeterioratingBody":"求生本能",
+"DevyatDimensionalSack":"派送箱-罗佳","DevyatDimensionalSackSinclair":"派送箱-辛克莱","DianxueDonQuixote":"点穴-堂吉诃德","DianxueHongLu":"点穴-鸿璐",
+"DicipleLittleFinger":"月下青刀","DimensionRift":"次元裂痕","DimensionalBagEzraA":"次元包-阿拉斯工坊","DimensionalBagEzraB":"次元包-涅斯托尔工坊",
+"DimensionalBagEzraC":"次元包-螺丝工作室","DimensionalBagEzraD":"次元包-纳米尔工坊","DimensionalBagEzraDTwo":"次元包-纳米尔工坊","DimensionalBagEzraE":"次元包-尤里亚工坊",
+"DimensionalBagEzraETwo":"次元包-尤里亚工坊","DinnerField":"自助餐【Buffet】","Disarming":"破绽","Discard":"丢弃",
+"DisengageCombat":"脱离战斗","DistortedDongrangEarnestAchievement":"恳切的成就","DistortedDongrangEmptiness":"空虚","DistortedDongrangEmptyHonor":"空虚的荣誉",
+"DistortedDongrangEmptyMark":"空虚的标记","DistortedDongrangFruition":"成熟的果实","DistortedDongrangMomentaryGlory":"刹那的荣光","DistortedDongrangRadiantVanity":"耀眼的虚荣",
+"DogThunder":"雷电","Dominion":"保存西西弗系统","DongbaekFascination":"恍惚的意识","DongbaekFlorescence":"开花",
+"DongbaekFullBloom":"盛放","DongbaekFullBloomDisplay":"盛放","DongbaekGrow":"生长","DongbaekScatterPetal":"落英缤纷",
+"DongbaekShowdown":"对决","DragonLance":"葬花楔","DragonLanceRefraction":"葬花楔","Dreamy":"如在梦中的犹豫",
+"DriftingDimensionYisang":"次元漂流","DrunkAwakening":"精神觉醒","DrunkAwakeningAlly":"精神觉醒[醉意]","DrunkAwakeningHard":"精神觉醒",
+"DrunkBlood":"血注","DrunkDrifterHard_LowMorale":"醉手夜客","DrunkDrifterHard_Panic":"醉手夜客","DrunkDrifter_LowMorale":"醉手夜客",
+"DrunkDrifter_Panic":"醉手夜客","DrunkEmpty":"无念","DrunkIntoxication":"醉云 [醉雲]","DrunkShieldTurn":"护云 [護雲]",
+"DrunkTeacher":"弟子之师","DrunkTeaching":"得其真传","DuelDeclaration":"决斗宣告","DuelDeclarationMeursault":"决斗宣告-默尔索",
+"DuelDeclaration_Camille":"决斗宣告-卡米尔","DuelDeclaration_DonQuixote":"决斗宣告-堂吉诃德","DuelDeclaration_Outis":"决斗宣告-奥提斯","DuelDeclaration_Sinclair":"决斗宣告-辛克莱",
+"DuelEdge":"决斗高潮","DuelEdgeAlly":"决斗高潮","DuelSousTemoinsEast":"公证-东部Cinq协会","Duello_LowMorale":"决斗担当",
+"Duello_Panic":"决斗担当","Duress":"拘束","EagleClawWound":"被撕裂的色彩[蓝色]","EagleClawWoundAlly":"被撕裂的色彩[蓝色]",
+"EarlyBuffet_LowMorale":"分裂","EarlyBuffet_Panic":"分裂","EatingSin":"罪孽缠身","EchoOfMansion":"山庄的回响",
+"EchoOfMansion_Main":"山庄的回响","EchoOfMansion_Sub":"山庄的回响","EgoAwakenDongrangOverHeal":"过量恢复","EgoAwakenDongrangRadiantDesire":"耀眼的欲望",
+"EgoAwakenDongrangSeed":"种子","EgoAwakenDongrangShardOfBrokenConnection":"破碎纽带的残片","EgoAwakenDongrangTree":"吸收养分","EgoAwakenDongrangTreeDisplay":"吸收养分",
+"EgoErode":"E.G.O侵蚀","EgoErodeContempt_LowMorale":"脆金所铸之心","EgoErodeContempt_Panic":"脆金所铸之心","EgoErodeMemory_LowMorale":"迈向新时代的心",
+"EgoErodeMemory_Panic":"迈向新时代的心","EgoErodeReplica":"E.G.O侵蚀-N公司","ElectricPolePower":"高压放电","ElectricShock":"感电",
+"ElectricStorage":"蓄能","EmbeddedSpearhead":"刺入的枪尖","EmergencyChargeForceField":"应急力场电池","EmergencyFeed":"应急营养源",
+"Emergency_Operation":"紧急手术","EmittedCurrent":"电流释放","EmotionLevelOne":"情感等级1级","EmotionLevelThree":"情感等级3级",
+"EmotionLevelTwo":"情感等级2级","EmotionLevelZero":"情感等级0级","EmpathicDistressAlly":"感觉裂隙","Emptiness":"只余灰烬",
+"Emulation":"效仿的姿势","EncompassingVoiceSecondPhase":"漆黑之神的声音","EncompassingVoiceThirdPhase":"漆黑之神的声音","Endurance":"忍耐",
+"EngageToBattle":"临战准备","EngageToBattleEnemy":"临战准备","EnhanceRose":"强化状态","EnhanceRoseSign":"枷锁",
+"EnhanceZilu":"天究星刀","Enhancement":"强壮","Enrage":"狂暴","EntangledCurseTalisman":"纠缠不休的咒符",
+"EquitableDistribution":"共同分担时间支出","ErodingMind":"渐被侵蚀的心灵","EsteemNeeds":"认可欲","EvilHeart_LowMorale":"邪心",
+"EvilHeart_Panic":"邪心","EvolvingManual":"逐渐完备的教材","Exalted":"昂扬","ExaminationOfQiu":"一丝期待",
+"ExecutionNailSecondPhase":"锤之钉[审判]","ExecutionNailThirdPhase":"钉[Breakpoint]","ExpensiveJade":"宝玉摇篮","ExternalUpgradeModule":"小帮手-外置强力升级",
+"ExtractCoin":"截除硬币","EzraMiddle_LowMorale":"自我防御-面具","EzraMiddle_Panic":"自我防御-面具","FailedToAssistQueen":"我…已无用处了…吗？",
+"FaintMemory":"模糊的记忆","FairyCharm":"魅惑","FamilyTreasure":"爆发游戏","FamineBloodDolci_LowMorale":"虚无的枷锁",
+"FamineBloodDolci_Panic":"虚无的枷锁","FamineBloodPriestServant_LowMorale":"饥饿","FamineBloodPriestServant_Panic":"饥饿","FamineBlood_LowMorale":"饥饿",
+"FamineBlood_Panic":"饥饿","FasciaPersonality":"作品名：法西娅","FaubismMaskMeursault":"野兽派-犬面","FaubismWolfMask":"野兽派-狼面",
+"FaubismWolfMaskBlooded":"野兽派-染血狼面","FaubismWolfMaskRodion":"野兽派-狼面","FaustFlameMothEmber":"余火","FauvismDocent_Lowmorale":"冲动的着色",
+"FauvismDocent_Panic":"冲动的着色","Fauvism_Lowmorale":"衰退的灵感","Fauvism_Panic":"衰退的灵感","FavorBuff5001AllyFirst":"映射[中指]",
+"FavorBuff5001AllyTwo":"映射[突袭]","FavorBuff5001EnemyFirst":"映射[中指]","FavorBuff5001EnemySecond":"映射[突袭]","FavorBuff5001FirstPhaseForUI":"映射[中指]",
+"FavorBuff5001Hard":"苦难","FavorBuff5001HardForUI":"苦难","FavorBuff5001HardTwo":"苦难","FavorBuff5001SecondPhaseForUI":"映射[突袭]",
+"FavorBuff5012AllyOne":"映射[狩熊]","FavorBuff5012AllyOneForUI":"映射[狩熊]","FavorBuff5012AllyTwo":"映射[狩虎]","FavorBuff5012AllyTwoForUI":"映射[狩虎]",
+"FavorBuff5012EnemyOne":"映射[狩熊]","FavorBuff5012HardOne":"苦难","FavorBuff5012HardTwo":"苦难","FavorBuff5012HardTwoForUI":"苦难",
+"FavorBuff5021AllyOne":"映射[无音]","FavorBuff5021AllyOneForUI":"映射[无音]","FavorBuff5021AllyTwo":"映射[无型]","FavorBuff5021AllyTwoForUI":"映射[无型]",
+"FavorBuff5021Hard":"苦难","FavorBuff5021HardForUI":"苦难","FavorBuff5021HardTwo":"苦难","FavorBuffLeiheng":"映射[插翅虎]",
+"FavorBuffLeiheng1stPhaseForUI":"映射[插翅虎]","FavorBuffLeiheng2ndPhaseForUI":"映射[天退星]","FavorBuffLeihengHard":"苦难","FavorBuffLeihengHardForUI":"苦难",
+"FavorBuffLeihengHardTwo":"苦难","FavorBuffLeihengTwo":"映射[天退星]","FavorBuffTwth":"映射[红色]","FavorBuffTwth1stPhaseForUI":"映射[红色]",
+"FavorBuffTwth2ndPhaseForUI":"映射[蓝色]","FavorBuffTwthEnemy":"映射[红色]","FavorBuffTwthEnemyTwo":"映射[蓝色]","FavorBuffTwthHard":"苦难",
+"FavorBuffTwthHardForUI":"苦难","FavorBuffTwthHardTwo":"苦难","FavorBuffTwthTwo":"映射[蓝色]","FellBulletGroggy":"目标设置",
+"FellBulletMark":"标记","FellBulletMarkReplica":"标记","FellBulletPersonality":"凶弹","FerrisWheel":"不停旋转的摩天轮",
+"FestivalFever":"庆典的热潮","FestivalFeverRodion":"庆典的热潮","FinishedFabric":"裁剪过的面料","FireBulletPropellant":"灼热推进弹",
+"FireField":"灼热地带","FirePunchFuel":"12区燃料","FirePunchFuelOverheated":"过热燃料","FirmWill":"坚定的意志",
+"Firstlight":"战斗直觉","FlowerLaurelWreath":"赎罪的月桂冠","FlowerLaurelWreathMirror":"赎罪的月桂冠","FocusOnActing":"专注表演",
+"ForwardToTheBoundKing":"缚王御前","ForwardToTheKing":"御前","FourDimensionYisang":"四色次元","Fragile_Mind_LowMorale":"岌岌可危的心灵",
+"Fragile_Mind_Panic":"混乱不安的心灵","FragmentOfHope":"与同伴们在巴士上一同经历了诸多冒险，","FragmentOfHopeFamilyMirror":"我孩子的同伴们啊","FragmentOfHopeSancho":"为了饱受痛苦的家人们设下血之晚宴，",
+"FragmentOfHopeTwo":"梦永不迎来终焉的桑丘，也是我们的堂吉诃德的故事","FragmentOfHopeTwoFamilyMirror":"代替我，与那孩子一同追寻梦想吧","FragmentOfHopeTwoSancho":"处决了背弃孩子的父亲，背负起所有罪恶感的那位血魔的故事","FreezingDOQ":"冻结",
+"FreischutzShotCount":"魔弹","FreishutzOutisEgoBulletCnt":"射手的弹药","FreishutzOutisEgoBullet_1st":"第一发魔弹","FreishutzOutisEgoBullet_2nd":"第二发魔弹",
+"FreishutzOutisEgoBullet_3rd":"第三发魔弹","FreishutzOutisEgoBullet_4th":"第四发魔弹","FreishutzOutisEgoBullet_5th":"第五发魔弹","FreishutzOutisEgoBullet_6th":"第六发魔弹",
+"FreishutzOutisEgoBullet_7th":"第七发魔弹","Fugacious":"剑道","FullBloomRose":"绽放的玫瑰","FullCharon":"饱腹感",
+"FullReload":"再次装填","FusionVibration":"振幅纠缠","FutureEyeOff":"预知眼 过热","FutureEyeOffMirror":"预知眼 过热",
+"FutureEyeOffRodion":"预知眼 过热","FutureEyeOn":"预知眼","FutureEyeOnMirror":"预知眼","FutureEyeOnRodion":"预知眼",
+"GahwanEgoContempt":"不稳定E.G.O感应-轻蔑","GainSinStockAdder":"E.G.O资源获取量提升","GazePersonality":"轻蔑的视线","GazeReplica":"视线",
+"GazeRyoshu":"视线","Gebura_Reinforcement":"Gebura之刃","GhostKimPersonal":"怨恨","GiftCannon":"火力",
+"GiftGlass":"易碎","GiveMeCandy":"糖果","GiveMeCandy_LowMorale":"糖果","GiveMeCandy_Panic":"糖果",
+"GlowingLantern":"诱饵精灵","GodokPanicType":"孤独","GodokPanicType_Main":"孤独","GodokPanicType_Sub":"孤独",
+"Godok_Lowmorale":"孤独","Godok_Panic":"孤独","GoldBuffet":"黄金寿衣","GoldenBoughSync":"未感应",
+"GoldenBoughSyncDistorted":"怪力乱神","GoldenFabricWarderFirstPhase":"停止","GoldenFabricWarderSecondPhase":"停止","GoldenFabricWarderThirdPhase":"停止",
+"GoldenHideWarderFirstPhase":"鼓动","GoldenHideWarderSecondPhase":"鼓动","GoldenHideWarderThirdPhase":"鼓动","GoldenLeatherEnhance":"沐浴着刺眼的阳光[裁缝之王]",
+"GoldenManager":"沐浴着刺眼的阳光[3F 楼层经理]","GoldenNail":"钉[Console]","GoldenOpportunity":"眺望","GotACompliment":"受到表扬啦！",
+"GotAComplimentIshmael":"受到表扬啦！","Gourmandise":"狂暴","GourmandiseAlly":"狂暴","GrandBuffet_LowMorale":"欲望(le désir)",
+"GrandBuffet_Panic":"欲望(le désir)","GraspReplica":"掌","GreatAesthetics":"卓越的美感","Greedy":"渴望",
+"GreedyReady":"紧缚欲望","GrownHorns":"生角","Grudge":"郁积的怨结","GrudgePersonal":"郁积的怨结",
+"GuboEgoShooter":"不稳定E.G.O感应-凶弹","Guilt_LowMorale":"负罪感","Guilt_Panic":"负罪感","HanafudaCombo":"光札",
+"HanafudaOne":"组札-松上鹤","HanafudaThree":"组札-青染樱","HanafudaTwo":"组札-芒上月","HardenedBlood":"硬化血液",
+"Hardening":"硬化","HeatedGasHarpoon":"加热的燃气捕鲸叉","HeatedWingScales":"灼热的鳞粉","HeatedWingScalesExplain":"灼热的鳞粉",
+"HeatingWireIshmael":"热丝","HeatingWireOffSpider":"热丝 OFF","HeatingWireOnSpider":"热丝 ON","HeatingWireOnSpiderTwo":"热丝 ON",
+"HeavenlyKillerStar":"天杀星刀-阿赖耶识","HeavyBlackYarn":"成团的黑之丝","HeishouAttack":"斩随意动。","HeishouCombo":"遵命",
+"HeishouComboCount":"迫近","HeishouComboCountHonglu":"黑兽丸染","HeishouDeathCount":"死中求活","HeishouSupportProtect":"护卫",
+"HeishouSynergy":"全体黑兽之主","HelplessTear":"无能为力之泪","HideBlackYarn":"黑水之池","HighVoltageExoshell":"高压外壳",
+"HistoryAshes":"图书馆的书页-余烬","HistoryGluttony":"图书馆的书页-贪食","HistoryNostalgicEmbraceOfTheOldDays":"图书馆的书页-令人怀念的昔日的拥抱","HitDamageDown":"打击伤害弱化",
+"HitDamageUp":"打击伤害强化","HitResistDown":"打击抗性弱化","HitResistUp":"打击抗性强化","HitResultDown":"打击威力降低",
+"HitResultUp":"打击威力提升","HitTakeDamageDown":"打击守护","HitTakeDamageUp":"打击易损","Hoegwangbanjo":"浪浪",
+"HohenheimBigBird_LowMorale":"袭来的睡意","HohenheimBigBird_Panic":"袭来的睡意","Hohenheim_LowMorale":"烦恼","Hohenheim_Panic":"烦恼",
+"HoldingBreath":"深呼吸","HongluParryGahwan":"希冀直面的意志","Honglu_Ai":"喜、乐、哀","Honglu_Ai_Mirror":"喜、乐、哀",
+"Honglu_EGOResourceup":"我的本心与想法…","Honglu_Le":"喜、乐","Honglu_Le_Mirror":"喜、乐","Honglu_Nu":"喜、乐、哀、怒",
+"Honglu_Nu_Mirror":"喜、乐、哀、怒","Honglu_Xi":"喜","Honglu_Xi_Mirror":"喜","HonorableDuel_Don":"光荣的决斗",
+"HonorableDuel_Knight":"光荣的决斗","HornetPoison":"冈格尼尔的共鸣","HorrHurtNightStiletto":"致命创伤","HorribleEat":"重复播放的重复",
+"HorribleTerror":"可怕的重复播放","HostageCharon":"人质事件","HousekeepingAssistantModule":"小帮手-家政辅助模块","HowDareYouApple":"竟敢…！",
+"HowlingCocoon":"茧的悲鸣-微弱","HowlingCocoonAlly":"茧的悲鸣-微弱","HowlingCocoonTwo":"茧的悲鸣-恶性","HowlingCocoonTwoAlly":"茧的悲鸣-恶性",
+"HugeIrritation":"心-天退星","HugeIrritationAlly":"心-天退星","HugeIrritationReflectrial":"心-天退星","HumanBloodTheRings":"活体材料(血)",
+"HumanBoneTheRings":"活体材料(骨)","HumanFleshTheRings":"活体材料","Hunger":"饥饿","HungryCharon":"饥饿-暴怒",
+"HungryPeople_LowMorale":"错失恐惧症","HungryPeople_Panic":"错失恐惧症","HungrySinclair":"无止境的饥饿","HurtNightStiletto":"创伤",
+"HystericGauge":"歇斯底里","IDMicroChip":"居民登记微芯片","ImpendingCollapse":"濒临崩坏","ImperfectEternalLife":"不完善的不死",
+"Inactible":"无法行动","IncompleteParade":"不完善的游行","IncrementalMotionFirmware":"小帮手-运动增量固件","IndelibleGoodwill":"无法抹去的善意",
+"IndexPrescriptDon_0":"指令[终端]I","IndexPrescriptDon_1":"指令[终端]II","IndexPrescriptDon_2":"指令[终端]III","IndexPrescriptDon_3":"指令[终端]IV",
+"IndexPrescriptEnemy_0":"指令[纸条]I","IndexPrescriptEnemy_1":"指令[纸条]II","IndexPrescriptEnemy_2":"指令[纸条]III","IndexPrescriptEnemy_3":"指令[纸条]IV",
+"IndexPrescriptFaust_0":"指令[纸条]I","IndexPrescriptFaust_1":"指令[纸条]II","IndexPrescriptFaust_2":"指令[纸条]III","IndexPrescriptFaust_3":"指令[纸条]IV",
+"IndexPrescriptRien_0":"指令[终端]I","IndexPrescriptRien_1":"指令[终端]II","IndexPrescriptRien_2":"指令[终端]III","IndexPrescriptRien_3":"指令[终端]IV",
+"IndexPrescriptStudent_0":"指令[终端]I","IndexPrescriptStudent_1":"指令[终端]II","IndexPrescriptStudent_2":"指令[终端]III","IndexPrescriptStudent_3":"指令[终端]IV",
+"IndexPrescriptTargetMarkToEnemy":"指令的印记","IndexPrescriptTargetToEnemy":"指令对象","IndexPrescriptTargetToPersonality":"食指的指令对象","IndexPrescriptYi_0":"指令[终端]I",
+"IndexPrescriptYi_1":"指令[终端]II","IndexPrescriptYi_2":"指令[终端]III","IndexPrescriptYi_3":"指令[终端]IV","IndexPrescript_Base":"指令",
+"IndexPrescript_Base_2nd":"指令","IndexPrescript_RienSecondPhase":"指令[终端]-警告","IndigoDamageDown":"傲慢伤害弱化","IndigoDamageUp":"傲慢伤害强化",
+"IndigoResistDown":"傲慢抗性弱化","IndigoResistUp":"傲慢抗性强化","IndigoResultDown":"傲慢威力降低","IndigoResultUp":"傲慢威力提升",
+"IndigoTakeDamageDown":"傲慢守护","IndigoTakeDamageUp":"傲慢易损","InkwashShadow_LowMorale":"目中无人","InkwashShadow_Panic":"目中无人",
+"Inspire":"灵感","IntenseColors":"强烈色彩","IntenseColorsRodion":"强烈色彩","InterlockingTime":"啮合的时间",
+"InterlockingTimeBokGak":"啮合的时间","InterlockingTime_Re":"啮合的时间","IronMaidenPersonality":"铁处女","IronMaiden_LowMorale":"铁处女",
+"IronMaiden_Panic":"铁处女","Irritation":"天退星","IrritationAlly":"天退星","JarMaster_LowMorale":"突击指示",
+"JarMaster_Panic":"突击指示","JeanneBlueprint":"听任(délaissement)","JeanneCheat":"绝望(désespoir)","JeanneDesign":"嵌钉",
+"JeanneLogos":"逻各斯-存在的缺失(manque d'être)","JeanneManager":"约会(engagement)","JeannePartner":"为他人而存在(être-pour-autrui)","JeannePartnerTwo":"为自我而存在(être-pour-soi)",
+"JeannePathos":"帕托斯-存在的欲望(désir d'être)","Jeanne_LowMorale":"恶心(la nausée)","Jeanne_Panic":"恶心(la nausée)","KAA1C9ActivateEffect":"使用K公司安瓿",
+"KAmpouleA1C94TH":"紧急用K公司安瓿","KAmpouleMirror":"紧急用K公司安瓿","KCorpSerum":"K公司的安瓿","KalpaVine":"永劫的荆棘",
+"KarmaOfIndexAlly":"业","KarmaOfIndexEnemy":"业","KarmaOfIndexRien":"业","KarmaOfIndexRien_2Phase":"业[福尔图娜]",
+"KarmaOfIndexStudent":"业","KeptBlood":"浸染的血液","KnightBless":"加护","KnowledgeExplored":"所解真知",
+"KnowledgeTraining":"磨砺学识","LCA_Bullet":"LCA龟裂弹","LCEFireFly_LowMorale":"劣化侵蚀","LCEFireFly_Panic":"劣化侵蚀",
+"LaNoirSuperior_LowMorale":"回到最初的壳中…","LaNoirSuperior_Panic":"回到最初的壳中…","LaNoir_LowMorale":"回到壳中…","LaNoir_Panic":"回到壳中…",
+"LaRougeSuperior_LowMorale":"到皮的更外面去！","LaRougeSuperior_Panic":"到皮的更外面去！","LaRouge_LowMorale":"到皮外面去！","LaRouge_Panic":"到皮外面去！",
+"Laceration":"流血","LanternGregBigBird":"目灯","LanternHohenheimBigBird":"目灯","LargeTailoringShears":"饰花剪刀",
+"LastingHongwonWill_LowMorale":"传承的鸿园之意","LastingHongwonWill_Panic":"传承的鸿园之意","LeRegole_LowMorale":"纪律","LeRegole_Panic":"纪律",
+"LeaderVoiceSecondPhase":"西西弗刑的看守","LeaderVoiceThirdPhase":"西西弗刑的牧师","LeakedOutSauce":"漏出的酱料","LegStrength":"脚力【卯】",
+"LegStrengthHorse":"脚力【午】","LegStrengthHorseYisang":"脚力【午】","LensmanNail":"定格尖钉","LensmanPower":"调查命令",
+"Lensman_LowMorale":"对情报的执念","Lensman_Panic":"对情报的执念","LibrarianOfHistoryHard":"历史层司书","LibrarianOfHistoryNormal":"历史层助理司书",
+"LimitedAwakenSinclair":"本影 禁制解除","LimitedTime":"抢来的时间","LineCutting":"缝纫对象","LineCuttingPersonality":"缝纫对象",
+"LittleCourage":"某道印记","LittleFingerBoss_Shin":"心-地慧星","LittleFingerID":"月下青刀","Liu_Meursault_Guard_Buff":"坚如泰山",
+"LivingSpecimenPersonality":"人体观剧","LivingSpecimenTheRings":"人体观剧","LogicAtelierAM":"集中精神【狙击】","LoneFixer":"孤独的收尾人",
+"LongLastingHongwonWill_LowMorale":"悠久传承的鸿园之意","LongLastingHongwonWill_Panic":"悠久传承的鸿园之意","LookingFuture":"加速的未来","LookingFutureMirror":"瞬间的预知",
+"LookingFutureRodion":"加速的未来","LvDownLittleFingerBoss":"观望","LvDownLittleFingerBossTwo":"天杀星伤","LvUpFireFly":"E.G.O感应度 增加",
+"LvUpFireFly_Over":"E.G.O感应度 过载","LvUpHohenheimBigBird":"E.G.O感应度 增加","LvUpHohenheimBigBird_Over":"E.G.O感应度 过载","MD511":"攻击等级强化I",
+"MD512":"防御等级强化","MD513":"强韧I","MD514":"生长I","MD515":"守备技能强化",
+"MD516":"受到的伤害减少强化","MD521":"攻击等级强化II","MD522":"肉体强化I","MD523":"锐利I",
+"MD524":"强韧II","MD525":"强韧III","MD526":"生长II","MD527":"顽强I",
+"MD531":"锐利II","MD532":"锐利III","MD533":"强韧IV","MD534":"强韧V",
+"MD535":"生长III","MD536":"拼点威力增幅","MD537":"最终威力增幅","MD538":"基础威力增幅",
+"MD541":"锐利IV","MD542":"肉体强化II","MD543":"肉体强化III","MD544":"生长IV",
+"MD545":"拼点威力增强","MD546":"最终威力增强","MD547":"基础威力增强","MD548":"破坏力",
+"MD549":"顽强II","MD551":"锐利V","MD552":"肉体强化IV","MD553":"肉体强化V",
+"MD554":"生长V","MD555":"拼点威力增强II","MD556":"最终威力增强II","MD557":"基础威力增强II",
+"MD558":"破坏力II","MD561":"锐利VI","MD562":"强韧VI","MD563":"肉体强化VI",
+"MD564":"生长VI","MD565":"拼点威力增强III","MD566":"最终威力增强III","MD567":"基础威力增强III",
+"MD568":"破坏力III","MD571":"锐利VII","MD572":"强韧VII","MD573":"肉体强化VII",
+"MD574":"生长VII","MD575":"拼点威力增强IV","MD576":"最终威力增强IV","MD577":"基础威力增强IV",
+"MD578":"破坏力IV","MD581":"锐利VIII","MD582":"强韧VIII","MD583":"肉体强化VIII",
+"MD584":"生长VIII","MD585":"拼点威力增强V","MD586":"最终威力增强V","MD587":"基础威力增强V",
+"MD588":"破坏力V","MD591":"锐利IX","MD592":"强韧IX","MD593":"肉体强化IX",
+"MD594":"生长IX","MD595":"拼点威力增强VI","MD596":"最终威力增强VI","MD597":"基础威力增强VI",
+"MD598":"破坏力VI","MD5Base":"追加的苦难","MD6101":"锐利XII","MD6102":"强韧XII",
+"MD6103":"肉体强化XII","MD6104":"生长XII","MD6105":"拼点威力增强VII","MD6106":"最终威力增强VII",
+"MD6107":"基础威力增强VII","MD6111":"锐利XIII","MD6112":"强韧XIII","MD6113":"肉体强化XIII",
+"MD6114":"生长XIII","MD6115":"拼点威力增强VIII","MD6116":"最终威力增强VIII","MD6117":"基础威力增强VIII",
+"MD6121":"锐利XIV","MD6122":"强韧XIV","MD6123":"肉体强化XIV","MD6124":"生长XIV",
+"MD6125":"拼点威力增强IX","MD6126":"最终威力增强IX","MD6127":"基础威力增强IX","MD6131":"锐利XV",
+"MD6132":"强韧XV","MD6133":"肉体强化XV","MD6134":"生长XV","MD6135":"拼点威力增强X",
+"MD6136":"最终威力增强X","MD6137":"基础威力增强X","MD6141":"锐利XVI","MD6142":"强韧XVI",
+"MD6143":"肉体强化XVI","MD6144":"生长XVI","MD6145":"拼点威力增强XI","MD6146":"最终威力增强XI",
+"MD6147":"基础威力增强XI","MD6Limit101":"等级强化","MD6Limit102":"衰弱","MD6Limit103":"炎之烙印I",
+"MD6Limit104":"通货膨胀I","MD6Limit105":"自我干涉I","MD6Limit111":"等级强化","MD6Limit112":"衰弱",
+"MD6Limit113":"精神错乱I","MD6Limit114":"神经加速I","MD6Limit115":"理智枯竭I","MD6Limit121":"等级强化",
+"MD6Limit122":"衰弱","MD6Limit123":"震颤阻绝","MD6Limit124":"通货膨胀II","MD6Limit125":"自我干涉II",
+"MD6Limit131":"等级强化","MD6Limit132":"衰弱","MD6Limit133":"生命增幅","MD6Limit134":"破坏力",
+"MD6Limit135":"炎之烙印II","MD6Limit141":"等级强化","MD6Limit142":"衰弱","MD6Limit143":"精神错乱II",
+"MD6Limit144":"神经加速II","MD6Limit145":"理智枯竭II","MD6LimitBaseN":"追加的制约","MD7Limit101":"战力的再分配",
+"MD7Limit111":"精神昂扬","MD7Limit121":"生成护盾","MD7Limit131":"龟裂增殖","MD7Limit141":"增加异常状态",
+"MDEMaa":"防御等级强化","MDEMab":"守备技能强化","MDEMac":"攻击等级强化","MDEMad":"体力上限提升",
+"MDEMae":"受到的伤害减少强化","MDEMca":"肉体肥大","MDEMcb":"肉体强化","MDEMcc":"体力上限强化",
+"MDEMcd":"最终攻击增强","MDEMce":"基础攻击增强","MDEMcf":"拼点攻击增强","MDEMcg":"最终威力强化",
+"MDEMda":"肉体生长","MDEMdb":"肉体补强","MDEMdc":"基础战斗装备","MDEMdd":"最终战斗装备",
+"MDEMde":"防御装备","MDEMdf":"硬币攻击增强","MDEMdg":"强大无比","MDEMdh":"加倍奉还",
+"MDHMaa":"肉体增强I","MDHMab":"硬化","MDHMac":"肉体扩展I","MDHMad":"体力上限增强I",
+"MDHMae":"受到的伤害降低","MDHMba":"肉体增强II","MDHMbb":"肉体扩展II","MDHMbc":"最终威力增强I",
+"MDHMbd":"基础威力增强I","MDHMbe":"强韧I","MDHMbf":"复仇I","MDHMca":"肉体增强III",
+"MDHMcb":"肉体扩展III","MDHMcc":"最终威力增强II","MDHMcd":"基础威力增强II","MDHMce":"最终威力增强III",
+"MDHMcf":"体力上限增强II","MDHMcg":"拼点攻击增强I","MDHMda":"肉体增强IV","MDHMdb":"肉体扩展IV",
+"MDHMdc":"最终威力增强IV","MDHMdd":"基础威力增强III","MDHMde":"强韧II","MDHMdf":"硬币威力增强",
+"MDHMdg":"拼点攻击增强II","MDHMdh":"顽强","MDHcFaBa":"防御等级强化","MDHcFaBb":"守备威力强化",
+"MDHcFaBc":"体力上限强化","MDHcFaBd":"受到伤害降低","MDHcFbBa":"攻击等级强化","MDHcFbBb":"最终威力强化",
+"MDHcFbBc":"基础威力强化","MDHcFbBd":"造成伤害强化","MDHcFcBa":"最终威力增幅 I","MDHcFcBb":"最终威力增幅 II",
+"MDHcFcBc":"基础威力增幅 I","MDHcFcBd":"基础威力增幅 II","MDHcFcBe":"硬币威力增幅 I","MDHcFcBf":"过载 I",
+"MDHcFdBa":"最终威力增幅 III","MDHcFdBb":"最终威力增幅 IV","MDHcFdBc":"硬币威力增幅 II","MDHcFdBd":"基础威力增幅 III",
+"MDHcFdBe":"过载 II","MDHcFdBf":"强韧","MDHcFdBg":"顽强","MDcFaBa":"烧伤追加",
+"MDcFaBb":"流血追加","MDcFaBc":"震颤追加","MDcFaBd":"破裂追加","MDcFaBe":"沉沦追加",
+"MDcFaBf":"斩击强化","MDcFaBg":"突刺强化","MDcFaBh":"打击强化","MDcFbBa":"罪孽抗性强化(除暴怒外)",
+"MDcFbBb":"罪孽抗性强化(除色欲外)","MDcFbBc":"罪孽抗性强化(除怠惰外)","MDcFbBd":"罪孽抗性强化(除暴食外)","MDcFbBe":"罪孽抗性强化(除忧郁外)",
+"MDcFbBf":"罪孽抗性强化(除傲慢外)","MDcFbBg":"罪孽抗性强化(除嫉妒外)","MDcFbBh":"体力上限提升","MDcFcBa":"容量增加",
+"MDcFcBb":"伤害汲取","MDcFcBc":"速度增加","MDcFcBd":"精神攻击","MDcFcBe":"锐利",
+"MDcFcBf":"重整旗鼓","MDcFcBg":"单方面攻击强化","MDcFcBh":"拼点攻击强化","MRR501":"施加量折射",
+"MRR502":"获得量折射","MRR503":"折射的理智","MRR504":"折射的呼吸法","MRR505":"折射的充能",
+"MRR506":"折射的爆发","MRR507":"折射的破裂","MRR508":"折射的沉沦","MRR509":"弱点破坏",
+"MRR510":"雾化吸入器","MRR511":"孤独的射手","MRR512":"延续斗志","MRR513":"资源收获",
+"MRR514":"增益名称","MRR515":"顽强防御","MRR516":"生死决断","MRR517":"愤怒的反击",
+"MRR518":"追忆吊坠","MRR519":"增益名称","MRR520":"凶弹倾泻","MRR521":"体力扭曲",
+"MRR522":"危险竞赛","MRR523":"染血宴会","MRR524":"血之庆典","MRR526":"折射的斩击",
+"MRR527":"折射的突刺","MRR528":"折射的打击","MRR529":"生长折射 I","MRR530":"生长折射 II",
+"MRR531":"增益名称","MRR532":"资源挥发","MRR533":"绽放之血","MRR534":"顽强防御",
+"MRR535":"生死决断","MRR536":"折射的愤怒","MRR537":"体力折射 II","MRR538":"增益名称",
+"MRR539":"染血宴会","MRR540":"增益名称","MRR541":"增益名称","MRR542":"体力折射 I",
+"MRR543":"延续意志","MRR544":"威力轮盘赌","MRR545":"玻璃大炮","MRR546":"高风险",
+"MRR547":"威力轮盘赌","MRR548":"危险竞赛","MRR549":"生死决断","MRR550":"高风险",
+"MRR551":"折射的流血","MRR552":"折射的斗志","MRR553":"一次呼吸","MRR554":"生死决断",
+"MRR555":"拼点威力折射","MRR556":"玻璃大炮","MRR5BaseN":"生效的苦难","MRR5BaseP":"生效的增益",
+"MRcAfBa":"棉花","MRcAfBb":"红染棉花","MRcAiBa":"火种","MRcAiBb":"闪烁的火种",
+"MRcAiBc":"点燃","MRcAmBa":"轻蔑","MRcAmBb":"掌","MRcAmBbDisplay":"掌",
+"MRcAmBc":"视线","MRcAmBd":"一览无余的视线","MadFeather":"眼羽","MadFeather_LowMorale":"双刃羽",
+"MadFeather_Panic":"双刃羽","MagicalGirlAppear":"魔法少女登场！","MagicalGirlResponse":"魔法少女的咏唱","Malkuth_Imperfect":"Malkuth的统治-不完全显现",
+"MarkOfButler":"管·标","MarkOfHeresy":"凝视","MarkingNail":"钉[赎罪]","MatchesPersonality":"燃烧",
+"MaxHpMultiplier":"体力上限提升","MeatGearForce":"血肉齿轮-强迫","MeleeCover":"近战支援","MelodyBodyArt":"以人体奏响的旋律",
+"MelodyBodyArtChebello":"以人体奏响的旋律[强化]","MentalCrack":"精神裂痕","MentalIncreaseDown":"理智值恢复效率减少","MentalSystemResultDecrease_Typo":"理智值减少效率",
+"MentalSystemResultIncrease_Typo":"理智值恢复效率","MeursaultBeeGunLong":"黄蜂[步枪]","MeursaultBeeGunShort":"黄蜂[霰弹枪]","MeursaultBeeSpore":"孢子",
+"MeursaultBuffWarderFirstPhase":"局外人","MeursaultBuffWarderSecondPhase":"局外人","MeursaultBuffWarderThirdPhase":"局外人","MeursaultBuffet":"嵌钉者",
+"MeursaultBuffetEnd":"嵌钉者","MeursaultSporeBulletLong":"孢子弹[基础]","MeursaultSporeBulletReloading":"再次装填[孢子补充]","MeursaultSporeBulletShort":"孢子弹[霰弹]",
+"MeursaultWorkerBee":"忠诚信息素","Meursault_Last_Remodeling":"最终改造","MidFamilyOutis":"家人的复仇","MiddleFatherGuts":"过人的毅力",
+"MiddleFatherGutsMirror":"过人的毅力","MiddleFatherGutsOutis":"过人的毅力","MiddleFatherSwordFour":"莱瓦汀","MiddleFatherSwordFourOutis":"莱瓦汀",
+"MiddleFatherSwordOne":"封印之剑","MiddleFatherSwordOneOutis":"封印之剑","MiddleFatherSwordThree":"2阶段 封印解除","MiddleFatherSwordThreeOutis":"2阶段 封印解除",
+"MiddleFatherSwordTwo":"1阶段 封印解除","MiddleFatherSwordTwoOutis":"1阶段 封印解除","MiddleFingerBook":"中指的复仇对象","MiddleFingerDaddy_LowMorale":"狂怒",
+"MiddleFingerDaddy_Panic":"狂怒","MiddleFingerDaughter_LowMorale":"狂热","MiddleFingerDaughter_Panic":"狂热","MiddleFingerEzraSin":"心-以斯拉",
+"MiddleFingerLeashBuff":"被抑制的力量","MiddleFingerTattooID":"仇怨纹身","MineTheRings":"作品名：提比娅","MiniDecontaminationKit":"小帮手-迷你去污套组",
+"MinusCoinValueDown":"减算硬币弱化","MinusCoinValueUp":"减算硬币强化","MlynarWaiting":"鞘中人","MoodooJoesu":"鞣制罪犯",
+"MoonLight":"月华","MoreJoesu":"补充人员","MosesMiddle_LowMorale":"破损至无可挽回的身体","MosesMiddle_Panic":"破损至无可挽回的身体",
+"MosesPurpleBreathBind":"紫色吐息-歇斯底里","MosesRedBreathAttack":"红色吐息-疾驰的身体","MosesRedBreathBody":"红色吐息-身体强化","MosesRedBreathCharge":"深长吐息-红色",
+"MosesRedBreathShield":"红色吐息-守护","MosesSin":"心-摩西","MosesWarPTSD":"那一日的记忆","MosesWhiteBreathMental":"白色吐息-精神守护",
+"Muckworm":"蛆虫","MuscleContraction":"肌纤维的机械性收缩与舒张","NEgoFleshSpatula_LowMorale":"肉勺","NEgoFleshSpatula_Panic":"肉勺",
+"Nail":"N公司的尖钉","NailPersonality":"尖钉","NebulizerExhale":"雾化吸入器α","NebulizerInhale":"雾化吸入器β",
+"NeedlekinAlly":"针族","Nervous":"焦虑","NervousImpairment":"神经损伤","NetherseaBrand":"溟痕",
+"NetherseaBrandUnit":"溟痕","NextHallway":"群体迁移","NiddleEGO":"针","NiddleExpected":"刺舌之针",
+"NiddlePin":"针钉","NiddlePinAlly":"针钉","NiddlePinGather":"小而尖的钉子","NiddlePinned":"标本化",
+"NiddlePinnedAlly":"标本化","NightDrifterGuilty":"微弱的负罪感","NightPathfinding":"杜拉罕","NoVillain":"反转-逆位",
+"NoeulNageuneBuffA3":"晚霞旅人的树液","NoeulNageuneBuffA4":"晚霞旅人的树液","NoeulNageuneBuffA5":"晚霞旅人的树液","NoeulNageuneBuffB3":"晚霞旅人的蛾",
+"NoeulNageuneBuffB4":"晚霞旅人的蛾","NoeulNageuneBuffB5":"晚霞旅人的蛾","NoirBindArmor":"黑派 精纺面料","NoirBindArmorAlly":"黑派 精纺大衣",
+"NoirField":"保存神域","NoirNail":"约定之钉","NoirNailDonQuixote":"约定之钉","NoirNoComply":"违反规定",
+"NoirScissorAlly":"裁切标记","NoirScissorCut":"饰花剪刀","NoirScissorShield":"两片剪刀","NoirShieldPiece":"默示刑罚",
+"NoirShieldUp":"漆黑之神的加护","NoirShieldUpDonQuixote":"漆黑之神的加护","NoirSquareCollapse":"阵型瓦解","NoirSuit":"黑派 华达呢大衣",
+"NoirSuitAlly":"黑派 华达呢大衣","Nutrition":"夺来的某物。","OathFieldDonQuixote":"保存神域","ObedienceGregBigBird":"森林的守望者",
+"Obedient":"空虚的顺从","ObjectOfExploration":"探究对象","ObservationMoses":"观察力","ObservationTheRings":"眺望",
+"ObservationTheRingsHidden":"眺望","ObservationTheRingsRail":"眺望","ObservedPerson":"观察对象","ObsessedTeacher_LowMorale":"家族之耻",
+"ObsessedTeacher_Panic":"家族之耻","ObsessionAndGreed":"心-瓦伦希娜","ObsessionAndGreedRodion":"心-不光彩","OffenseBug":"攻击害虫[蜚蠊]",
+"OminousTalisman":"不祥符咒","OneDropNutrition":"一滴养分","OneOnOneDuel":"单挑决斗","Operation":"手术",
+"OutOfControl_LowMorale":"无法控制","OutOfControl_Panic":"无法控制","OutisNoHat":"强力征收执行","OutpouringAnger":"挣扎",
+"OverHeatedGasHarpoon":"过热的燃气捕鲸叉","Overwhelm_LowMorale":"无措(士气低落)","Overwhelm_Panic":"无措","OwnTime":"共享的时间",
+"PainfulScarRailway_LowMorale":"仿造的父辈","PainfulScarRailway_Panic":"仿造的父辈","PainfulScar_LowMorale":"仿造的父辈","PainfulScar_Panic":"仿造的父辈",
+"PaintingMaterial":"绘画材料","Paju":"把酒","PanicChangeLock":"固定恐慌","ParadeConcentration":"拉·曼却游行",
+"Paralysis":"麻痹","ParryingResultDown":"拼点威力降低","ParryingResultUp":"拼点威力提升","ParticipationMod":"临战状态",
+"PassedPortal_Blue":"电流涌动的次元","PassedPortal_Green":"剧毒沸腾的次元","PassedPortal_GreenBokGak":"剧毒沸腾的次元","PassedPortal_Red":"血流成河的次元",
+"PassedPortal_Yellow":"震颤不止的次元","PatronLibrarianofHistorysPage":"指定司书[历史层]","PenanceFirst":"忏悔","PenanceSecond":"忏悔-警戒",
+"PenanceThird":"忏悔-告解","PenetrateDamageDown":"突刺伤害弱化","PenetrateDamageUp":"突刺伤害强化","PenetrateResistDown":"突刺抗性弱化",
+"PenetrateResistUp":"突刺抗性强化","PenetrateResultDown":"突刺威力降低","PenetrateResultUp":"突刺威力提升","PenetrateTakeDamageDown":"突刺守护",
+"PenetrateTakeDamageUp":"突刺易损","PenetratingSword":"穿刺之剑","Penetration":"正在凝固的血","Perfected":"完整外壳",
+"Persistent":"坚韧","PersonalityBreath":"呼吸法人格","PersonalityBurst":"破裂人格","PersonalityCharge":"充能人格",
+"PersonalityCombustion":"烧伤人格","PersonalityLaceration":"流血人格","PersonalitySinking":"沉沦人格","PersonalityVibration":"震颤人格",
+"PhantomIncision":"剑痕[残像]","PhantomIncisionID":"剑痕[残像]","PhantomIncisionTotal":"地慧星刀","PhantomIncisionTotalID":"地慧星刀",
+"PhilipPower":"与悲伤一同奋起之路","PhilipReady":"爆炎一击准备","PhilipShield":"羽之盾","PhilipSword":"燃烧之剑",
+"PhilipWax":"无法确定的悲伤情感","PhotoElectricity":"光电","PhotoTransition":"记忆转换","PhotoTransitionChoi":"记忆转换",
+"PhotoTransitionChoiCamera":"记忆转换","PileObedient":"积累的顺从","PinkPetals":"粉红花瓣","PinkRibbon_Ishmael":"粉红丝带",
+"PlayingWithWaterTogetherMirror":"拍拍","PlusCoinValueDown":"加算硬币弱化","PlusCoinValueUp":"加算硬币强化","Poison":"剧毒",
+"PowerOfLoveAndJustice":"爱/正义","Precarious":"不负责任的梦","Predation":"捕食","PrepareSinRose":"冠冕",
+"PreparedMeat":"储备粮","PressureOfPrescript":"压迫感","PressureOfPrescript_2nd":"强烈的压迫感","Prey":"猎物",
+"Prey_leiheng":"猎物","PriceOfCare":"难以餍足","ProtectStance":"守护姿态","ProtectStanceRyoshu":"护卫姿态",
+"Protection":"守护","ProtectiveSword":"守护之剑","Prowl_LowMorale":"徘徊","Prowl_Panic":"徘徊",
+"PseudoLastBoss_KingCrap":"蟹·愤","PumpkinJelly":"橙子味的噗扭扭","QiuAndHonglu":"我的本心…","Qiu_LowMorale":"贾丘",
+"Qiu_Panic":"贾丘","QueenBeeMark":"信息素标记","QueenBeepheromone":"信息素","RageResonance":"紧握的暴怒",
+"RailBuffForLine2_A_ALLY":"斩击强化","RailBuffForLine2_A_ENEMY":"巡回","RailBuffForLine2_B_ALLY":"突刺强化","RailBuffForLine2_B_ENEMY":"机会主义",
+"RailBuffForLine2_C_ALLY":"打击强化","RailBuffForLine2_C_ENEMY":"硬化","RailBuffForLine2_D_ALLY":"暴怒强化","RailBuffForLine2_D_ENEMY":"加速",
+"RailBuffForLine2_E_ALLY":"色欲强化","RailBuffForLine2_E_ENEMY":"吸血","RailBuffForLine2_F_ALLY":"怠惰强化","RailBuffForLine2_F_ENEMY":"饥渴",
+"RailBuffForLine2_G_ALLY":"暴食强化","RailBuffForLine2_H_ALLY":"忧郁强化","RailBuffForLine2_I_ALLY":"傲慢强化","RailBuffForLine2_J_ALLY":"嫉妒强化",
+"RailBuffForLine2_K_ALLY":"全体恢复","RailBuffForLine2_L_ALLY":"选择恢复","RailBuffForLine2_M_ALLY":"烧伤强化","RailBuffForLine2_N_ALLY":"流血强化",
+"RailBuffForLine2_O_ALLY":"震颤强化","RailBuffForLine2_P_ALLY":"破裂强化","RailBuffForLine2_Q_ALLY":"沉沦强化","RailBuffForLine2_R_ALLY":"呼吸法强化",
+"RailBuffForLine2_S_ALLY":"充能强化","RailBuffForLine2_T_ALLY":"复活","RailLine2Buff":"折射","RailWayTwoGift":"循环",
+"RapidGrowthApple":"急速生长","ReCompulsion":"反转强迫","ReadyToListenHonglu":"朗读准备","RealPaperBear":"真正的熊",
+"Realisation":"织纹觉醒","RealisationAlly":"织纹觉醒","ReattachedCurseTag":"复贴的咒符","ReattachedCurseTag_Re":"复贴的咒符",
+"ReboundWei":"反冲力","RecklessDuel":"鲁莽的决斗","RedApricotBlossom":"红梅","RedButterfly":"撕裂而出之蝶",
+"RedEyeFirst":"赤瞳","RedEyeSecond":"赤瞳-警戒","RedEyeThird":"赤瞳-捕食","RedemptionTheRings":"材料脱落的伤口",
+"Reduction":"虚弱","RefractedWill":"折射的意志","Refraction4A":"第1顺位效果","Refraction4B":"第2顺位效果",
+"Refraction4C":"第3顺位效果","Refraction4D":"第4顺位效果","Refraction4E":"第5顺位效果","Refraction4F":"第6顺位效果",
+"Refraction4G":"第7顺位效果","Refraction4H":"第8顺位效果","Refraction4I":"第9顺位效果","Refraction4J":"第10顺位效果",
+"Refraction4K":"第11顺位效果","Refraction4L":"第12顺位效果","RegainedStrength":"复还的血之冲动","RegainedStrength_2nd":"复还的血之冲动II",
+"RegainedStrength_3rd":"复还的血之冲动III","RegretSCorp":"刺痛的记忆","ReinforcedAssemble":"克罗默的哨音","ReinforcedTattooIshmael":"中指式强化纹身",
+"ReinforcedTattooSpider":"中指-仇怨纹身[<s>长兄</s>]","ReinforcedTattooSpiderDaughter":"中指式强化纹身","ReinforcedTattooSpiderDaughterTwo":"<s>中指式</s>强化纹身","ReinforcedTattooSpiderOutis":"中指-仇怨纹身[<s>长姊</s>]",
+"ReleaseBreath":"急促喘息","ReliefSense":"感谢倾听","ReloadKeepAmmo":"再次装填-余弹维持","ReloadLament":"再次装填",
+"RemoveBreakSection":"坚韧不拔","RepressedMurderousIntend":"压抑的杀气","RepressedMurderousIntendHard":"压抑的杀气","RepressedMurderousIntendTwo":"抑制杀气",
+"RequestedTarget":"委托目标","ResentmentIshmael":"中指-仇怨","ResentmentSpider":"中指-仇怨","ResentmentSpiderDaughter":"中指-仇怨",
+"ResentmentSpiderDaughterTwo":"<s>中指</s>-仇怨","ResentmentSpiderOutis":"中指-仇怨","Resonate":"共振","RestingKimSatgat_LowMorale":"沉溺的悔恨",
+"RestingKimSatgat_Panic":"沉溺的悔恨","RestoredBattleSense":"极力","RestrainingNailSecondPhase":"锤之钉[定罪]","RestrainingNailThirdPhase":"钉[Exception]",
+"RestrictBoss":"规则：禁止催促鞣制","RestrictDef":"规则：禁止防御性态度","RestrictDenied":"违反制革厂规则","RestrictFailed":"规则瓦解",
+"RestrictMob":"规则：禁止损伤生皮","RestrictTier1":"规则：禁止攻击性态度","ResultEnhancement":"威力提升","ResultReduction":"威力降低",
+"RetaliationBook":"报复对象","RetaliationBookFamily":"兄弟姐妹们的报复对象","RetaliationBookSpiderOutis":"复仇账簿[蜘蛛巢]","Retreat":"战略性休息福利模式",
+"RetreatForCommon":"战场撤退","Retreat_FullStop":"后方支援分派","RicardoBookRaid":"写进账簿","RicardoJokeRaid":"大哥的试炼",
+"RicardoTattooRaid":"仇怨纹身","RienWeapon01Hatchet":"用手斧将肋骨砍下时…","RienWeapon01Hatchet2phase":"用手斧将肋骨砍下时…","RienWeapon02Stiletto":"用锥将肺贯穿时…",
+"RienWeapon02Stiletto2phase":"用锥将肺贯穿时…","RienWeapon03Greatsword":"用手半剑将肩膀击碎时…","RienWeapon03Greatsword2phase":"用手半剑将肩膀击碎时…","RienWeapon04Rapier":"应该用刺剑在身体上开超过十个洞时…",
+"RienWeapon04Rapier2phase":"应该用刺剑在身体上开超过十个洞时…","RienWeapon05Sledgehammer":"应该用锤子将后脑敲碎时…","RienWeapon05Sledgehammer2phase":"应该用锤子将后脑敲碎时…","RienWeapon06Ultragreatsword":"应该用大剑将躯干劈开时…",
+"RienWeapon06Ultragreatsword2phase":"应该用大剑将躯干劈开时…","RienWeapon07Lance":"应该用长枪刺穿一个20英寸的洞时…","RienWeapon07Lance2phase":"应该用长枪刺穿一个20英寸的洞时…","RienWeapon08Chain":"应该用鞭子抽落上万块肉时…",
+"RienWeapon08Chain2phase":"应该用鞭子抽落上万块肉时…","RienWeapon09Scythe":"应该用镰刀…像某人一般沿着空间斩裂时…","RienWeapon09Scythe2phase":"应该用镰刀…像某人一般沿着空间斩裂时…","RighteousFeeling":"正义至极！！",
+"RighteousFeelingSancho":"含着血泪，我会承担起责任。","RingFingerFauvism":"野性美","RingFingerPhysical":"肉体美","RisingMadnessNoir":"阳光",
+"RisingMadnessNoir2nd":"刺眼的阳光","RisingMadnessRouge":"阳光","RisingMadnessRouge2nd":"刺眼的阳光","RisingMadnessSisyphe":"阳光",
+"RisingMadnessSisyphe2nd":"刺眼的阳光","RootSoupKimPersonal":"寄宿怨恨的剑鞘","RootSoupKimSatgat":"本国剑-传授真意","RoseThorn":"贪食棘",
+"RoseWedge":"玫瑰之楔","RougeFamilySinclair":"赤红摇篮","RougeGregAutoHeal":"缝线","RougeGregBlue":"安乐的青蓝之线",
+"RougeGregLink":"相连之线","RougeGregRed":"欲望的赤红之线","RougeGregWarmUp":"赤红连结","RougeGregYellow":"愿望的黄金之线",
+"RougeIshmaelCocoon":"更衣室","RougeIshmaelEclose":"新装","RougeManagerInterior":"迎接赤红之神","RougeManagerTentacle":"袖摆",
+"RougeThreeCocoon":"更衣室","RougeThreeCocoonHit":"迫害","RougeThreeCocoonShield":"信仰","RougeThreeNormal":"精品店新品",
+"RouteBOneLeg":"원레그 B루트 강화","RuleDontA":"规则：禁止指定黑派","RuleDontB":"规则：禁止指定攻击技能","RuleDontC":"规则：禁止指定守备技能",
+"RuleSanction":"YIN违规ER遭受DE处罚","RuleViolation":"违反制革厂规则","RunHallway":"群体移动准备","RunSinclair":"逃脱装置",
+"Run_LowMorale":"溃退","Run_Panic":"无措","RunawayHorseWei_LowMorale":"脱缰之马","RunawayHorseWei_Panic":"脱缰之马",
+"RustedWingScales":"锈蚀的鳞粉","RustedWingScalesExplain":"锈蚀的鳞粉","RyoshuEGOPF":"罗生","RyoshuParryIndexFingerThey":"赤丝",
+"RyoshuParryIndexFingerWe":"赤丝","RyoshuParrySoji":"相互纠缠、扭曲的记忆与回忆","RyoshuParrySojiThey":"赤丝","RyoshuParrySojiThree":"未曾割舍的时间",
+"RyoshuParrySojiTwo":"未曾割舍的记忆","RyoshuParrySojiWe":"赤丝","RyoshuSlotPlusA1C9":"过往的恶臭","RyoshuStartA1C9":"复燃的喜悦",
+"RyoshuStartA1C9P2":"被千刀万剐的记忆","Ryoshu_Attackup":"被千刀万剐的记忆","Ryoshu_IndexFightBuff":"被千刀万剐的记忆与回忆","Ryoshu_RienBattle_1Phase":"血缘[けつえん]",
+"Ryoshu_RienBattle_2Phase":"连血缘[れんけつえん]","S2Mirror1stFloor_Hard":"镜中之镜困难 - 第一层","S2Mirror2ndFloor":"镜中之镜 - 第二层","S2Mirror2ndFloor_Hard":"镜中之镜困难 - 第二层",
+"S2Mirror3rdFloor":"镜中之镜 - 第三层","S2Mirror3rdFloor_Hard":"镜中之镜困难 - 第三层","S2Mirror4thFloor":"镜中之镜 - 第四层","S2Mirror4thFloor_Hard":"镜中之镜困难 - 第四层",
+"S2Mirror5thFloor":"镜中之镜 - 第五层","S2Mirror5thFloor_Hard":"镜中之镜困难 - 第五层","SadLamanchaland":"责任感","SamjaeGeombeop":"浪浪剑法",
+"SanchoMind_LowMorale":"觉醒杀戮的昂扬感","SanchoMind_Panic":"觉醒杀戮的昂扬感","SapsareeCooking":"切碎的食材","SapsareeGold":"沐浴着刺眼的阳光[副主厨]",
+"SapsareeHungry":"我说我肚子饿了噢","SapsareeShield":"吃吧…","SapsareeSpices":"火辣辣酱","SapsareeYammi":"我说吃好喝好，精神百倍噢",
+"Sapsaree_LowMorale":"烹饪渴望","Sapsaree_Panic":"烹饪渴望","SatisfyingEsteemNeeds":"被满足的认可欲","SavePlacenta":"自我保护",
+"ScarBygoneDaysRefraction_LowMorale":"爱憎","ScarBygoneDaysRefraction_Panic":"爱憎","ScarBygoneDays_LowMorale":"爱憎","ScarBygoneDays_Panic":"爱憎",
+"Scared":"恐惧","ScarletDamageDown":"色欲伤害弱化","ScarletDamageUp":"色欲伤害强化","ScarletMothRodion":"朱红之蛾",
+"ScarletResistDown":"色欲抗性弱化","ScarletResistUp":"色欲抗性强化","ScarletResultDown":"色欲威力降低","ScarletResultUp":"色欲威力提升",
+"ScarletTakeDamageDown":"色欲守护","ScarletTakeDamageUp":"色欲易损","ScissorsMark":"裁切标记","ScratchesHurt":"撕裂的伤口",
+"ScratchesHurtID":"撕裂的伤口","SeaTerrorCell":"恐鱼同化","SelfCharge":"自体发电","SelfChargeAlly":"自体发电",
+"SelfHarm_LowMorale":"自残","SelfHarm_Panic":"自残","SeniorCianjing":"大弦惊","SeveredTendon":"肌腱切断",
+"SeveredTendonAlly":"肌腱切断","SewingKingMark":"裁缝之王的标记","ShamrockDamageDown":"暴食伤害弱化","ShamrockDamageUp":"暴食伤害强化",
+"ShamrockResistDown":"暴食抗性弱化","ShamrockResistUp":"暴食抗性强化","ShamrockResultDown":"暴食威力降低","ShamrockResultUp":"暴食威力提升",
+"ShamrockTakeDamageDown":"暴食守护","ShamrockTakeDamageUp":"暴食易损","ShardOfUmbrella":"雨伞碎片","ShareCharge":"自谐振电路",
+"SharpSensibility":"挥斩之乐","SheutFracture":"影之龟裂","ShieldManagerCryingToad":"泪珠","Shin_IndexFingerYisang":"心-命运",
+"Shin_Rien":"心-里恩","SickBlackYarn":"被撕碎的黑之丝","SignAwakenSinclair":"印记-未来显现","SignOfDespair":"绝望的加护",
+"SilverOpportunity":"拘束解除-创作沉浸","SingBulletSupport":"(엄지 싱클 탄환 보급 받는 대상 이펙트)","Sinking":"沉沦","SinkingBlack":"过期状态",
+"SinkingSurge":"沉沦泛滥","SinkingVulnerable":"沉沦易损","SinkingWhite":"蝶","SipOfAlcohol":"小酌",
+"SipOfAlcoholAlly":"小酌（真）","SipOfAlcoholJin":"小酌（真）","SisyphusAmber":"琥珀","SisyphusAmethyst":"紫水晶",
+"SisyphusDiamond":"钻石","SisyphusEmerald":"祖母绿","SisyphusGold":"黄金","SisyphusOnyx":"缟玛瑙",
+"SisyphusRuby":"红宝石","SisyphusSapphire":"蓝宝石","SisyphusTopaz":"托帕石","SkillPowerUp":"基础威力提升",
+"SlashDamageDown":"斩击伤害弱化","SlashDamageUp":"斩击伤害强化","SlashResistDown":"斩击抗性弱化","SlashResistUp":"斩击抗性强化",
+"SlashResultDown":"斩击威力降低","SlashResultUp":"斩击威力提升","SlashTakeDamageDown":"斩击守护","SlashTakeDamageUp":"斩击易损",
+"SlaveHunersPower":"押送命令","Smoke":"烟气","SnakeHeatMeursault":"伯巳暗夜","SnakePoison":"蛇毒",
+"SnakePoisonJin":"扩散的蛇毒","SnakePoisonJinBokGak":"扩散的蛇毒","SnakePoisonJinWeak":"蛇毒","SnakeStance":"巳臂",
+"Snare":"套索","SnipingArrowMode":"狙击姿势","SojiAbiAgeFuture":"顺行-怜悯","SojiAbiAgePast":"逆行-憎恶",
+"SojiAbiBuffOne":"鸡鸣","SojiAbiBuffThree":"黄昏","SojiAbiBuffTwo":"日入","SojiRyoshuEchoFuture":"残影",
+"SojiRyoshuEchoPast":"纠缠","SojiRyoshuEntangle":"断缘","SojiRyoshuShin":"心-地慧星","SoundOfStorm":"雷鸣",
+"SpecimenTheRings":"展览完成","SpreadingDye":"高光媒介剂","SpreadingVoiceSecondPhase":"漆黑之神的权能","SpreadingVoiceThirdPhase":"漆黑之神的权能",
+"StackFuture":"未来状态（已禁用）","StackFutureActivate":"未来状态","StackPast":"过去状态（已禁用）","StackPastActivate":"过去状态",
+"StackPresent":"现在状态（已禁用）","StackPresentActivate":"现在状态","StackRienSpecialSkill":"代行[赫尔墨斯]","StackYisangSpecialSkill":"代行[赫尔墨斯]",
+"StartXichun":"始","StarvingBarberOne":"衰老","StarvingBarberTwo":"衰老","StarvingDolcineaOne":"衰老",
+"StarvingDolcineaServant":"衰老","StarvingDonqui":"饥饿与衰老","StarvingPriestOne":"衰老","StarvingPriestTwo":"衰老",
+"StickCoinHeadAndTailToMaxPer":"概率坍缩","StickyDye":"沥青染料","StigmaWorkshopCelloCaseOne":"炎蝶之棺","StigmaWorkshopCelloCaseThree":"炎蝶之棺",
+"StigmaWorkshopCelloCaseTwo":"炎蝶之棺","StigmaWorkshopHandStep1":"黎明之火","StigmaWorkshopHandStep2":"黎明之火","StigmaWorkshopHandStep3":"黎明之火",
+"Stressed":"压力","Strong_Chicken":"难以言表的愤怒","StudySignSinclair":"某道印记","StudyStatSinclair":"为破卵而出的挣扎",
+"StudyStatSinclair_A":"为破卵而出的挣扎Ⅰ","StudyStatSinclair_B":"为破卵而出的挣扎Ⅱ","StudyStatSinclair_C":"为破卵而出的挣扎Ⅲ","StudyStatSinclair_D":"为破卵而出的挣扎Ⅳ",
+"StudyStatSinclair_E":"为破卵而出的挣扎Ⅴ","Suicide_LowMorale":"自尽","Suicide_Panic":"自尽","SuperCoin":"不可摧毁的硬币",
+"SupportAlly":"二元性","SupportEnemy":"二元性","SupportProtect":"援护防御","SupportProtectTypo":"援护防御",
+"SupremeEternalLife":"至高无上的不死","SweeperA":"第一波","SweeperB":"第二波","SweeperC":"第三波",
+"SweeperSchema":"清扫时间","SweptAwayWei":"余波","SwirlingBlood":"摇曳【血魔】","SwirlingBloodPersonality":"摇曳【血魔】",
+"Switch_Vibration":"振幅转换","SwordCutwithTear":"泪锋","SwordPlayOfTheHomeland":"本国剑术","SwordPlayOfTheMemorial":"追悼",
+"SynergyActivationConditions_ForthMatchFlame":"协同触发条件","TagGameBuff":"鬼","TailoringTarget":"修改对象","TakeBreath_LowMorale":"调息",
+"TakeBreath_Panic":"调息","TakeHpHealIncrease":"体力恢复提升","TakeHpHealReduce":"体力恢复降低","TakePicture":"获取情报",
+"Talisman":"符咒","TangleBlackYarn":"缠结","Target":"标记","Taunt":"嘲讽",
+"TcorpSpecialInvestigator":"T公司特别搜查官徽章","TeachersCommand":"拇指父辈的命令","TeachersPet_LowMorale":"教材","TeachersPet_Panic":"教材",
+"TeachersPrey":"狩猎目标","TeachersPreyMirror":"狩猎目标","TeachersPreyRodion":"狩猎目标","Teaching":"问答",
+"TensionUp":"亢奋","TestWaitDocentRodion":"反思","TestWaitingMeursault":"缺陷补全","ThankyouDocentRodion":"敬意",
+"ThatIsRhythm":"旋律","TheDrifter_LowMorale":"朴刀","TheDrifter_Panic":"朴刀","ThePowerOfLoveAndHate":"爱/憎",
+"TheUdjatOutis":"瓦吉特之眼[先锋]","ThirdTailor_LowMorale":"颤抖的双手","ThirdTailor_Panic":"颤抖的双手","Thirst":"饥渴",
+"ThirstyRose":"饥渴的玫瑰","Thorn":"荆棘","ThornNoose":"荆棘套索","ThornyFall_LowMorale":"荆棘",
+"ThornyFall_Panic":"荆棘","ThreadDye":"染色丝","ThreeMirrorpartYiSang":"破碎的世界","ThundercloudFormation":"雷云汇集",
+"TibiaPersonality":"作品名：提比娅","TickTockTickTock":"滴答滴答？！","TiedRope":"捕缚","TiedRopeHonglu":"捕缚[鸿璐]",
+"TiedWithRope":"押送准备","TiedWithRopeID":"押送准备","TimeAcceleration":"时间加速","TimeAccumulation":"时间泄露",
+"TimeEntangleDesc":"残像纠缠","TimeEntangleFour":"四重残像纠缠","TimeEntangleOne":"一重残像纠缠","TimeEntangleThree":"三重残像纠缠",
+"TimeEntangleTwo":"二重残像纠缠","TimeEntangleUnstable":"暴走-残像纠缠","TimeGap":"时间背离","TimeGapAb":"背离",
+"TimeKillerWatch":"时间救援目标","TimeRental":"心象中的时间租赁","TimeRentalTwo":"T公司的时间租赁","TimeRentalTwoPersonality":"时间租赁",
+"TimeRental_Re":"时间租赁","TimeSuspend":"时间延付","TimeToListenHonglu":"倾听的时刻","TimesCoinValueDown":"乘算硬币弱化",
+"TimesCoinValueUp":"乘算硬币强化","TinyCarmilla":"小卡蜜拉","Tiphereth_Heads":"Tiphereth的期待","Tiphereth_Tails":"Tiphereth的期待[镜]",
+"Tipsiness":"醉意","TipsinessRail":"醉意","TrainTeamCaptain":"培训部队长","TransformSinclair":"高贵的品格",
+"TransparentWingScales":"锐利的鳞粉","TransparentWingScalesExplain":"锐利的鳞粉","TraumaShield":"精神屏蔽力场","TrulyWeak":"弱者",
+"UltraPrecisionTimeAcceleration":"超精密时间加速","UncontrolledChargeAxe_LowMorale":"充能回路逆流","UncontrolledChargeAxe_Panic":"充能回路逆流","UnfairDistribution":"内部分裂",
+"UnfinishedDream":"关于自浓于水之血中解放出来，","UnfinishedDreamMirror":"关于自浓于水之血中解放出来，","UnfinishedDreamSancho":"关于无法自浓于水之血中解放，","UnfinishedDreamSanchoMirror":"关于无法自浓于水之血中解放，",
+"UninvitedGuest":"不速之客","UninvitedGuestPersonality":"不速之客","Unjust_Enrichment":"不义之财","UnlockBuffAlly_1":"解放 - I",
+"UnlockBuffAlly_2":"解放 - II","UnlockBuffAlly_3":"解放 - III","UnlockBuff_1":"解放 - I","UnlockBuff_2":"解放 - II",
+"UnlockBuff_3":"解放 - III","UnlockBuff_Base":"解放","UnlockBuff_Rien1":"解放 - I","UnlockBuff_Rien2":"解放 - II",
+"UnlockBuff_Rien3":"解放 - III","UnresolvedFeelings":"多层拼布","UnstableConnection":"不稳定显现","UnstableFeeling":"不稳定的激情",
+"Unstable_LowMorale":"分裂","Unstable_Panic":"分裂","UnsteadyTheRings":"剧烈振动的甲胄","UnstoppableFunny":"无法停止的欢喜",
+"UsedTooMuchPower":"好像用力过猛了","VendettaMark":"复仇对象","VengeanceBookHeathcliff":"复仇账簿[希斯克利夫]","VengeanceBookSinclair":"复仇账簿[辛克莱]",
+"VengeanceBookSpider":"复仇账簿","Vengeance_LowMorale":"复仇","Vengeance_Panic":"复仇","VerEmergencyCandy":"备用糖果",
+"VerHunger":"饥饿","VerShiningFullness":"光辉的饱腹感","VergiliusSin":"心-猩红视线","Vespa_LowMorale":"不快",
+"Vespa_Panic":"不快","Veteran_LowMorale":"第二次烟霾战争的","Veteran_Panic":"第二次烟霾战争的","Vibration":"震颤",
+"VibrationAssimilation":"震颤同步","VibrationBleeding":"震颤-大出血","VibrationChain":"震颤-锁链","VibrationChainPersonality":"震颤-锁链",
+"VibrationCollapse":"震颤-崩坏","VibrationContinue":"震颤-永恒","VibrationCrack":"震颤-裂痕","VibrationDistribution":"震颤-分配",
+"VibrationEcho":"震颤-回响","VibrationExplosion":"震颤引爆","VibrationFocusing":"震颤-保存","VibrationIgnition":"震颤-灼热",
+"VibrationNesting":"震颤-叠加","VibrationResonance":"保存抵消","VibrationSpring":"震颤-上弦","VillainMark":"恶人标记",
+"VioletDamageDown":"嫉妒伤害弱化","VioletDamageUp":"嫉妒伤害强化","VioletPeccatulumTwo":"嫉妒罪种 2型","VioletResistDown":"嫉妒抗性弱化",
+"VioletResistUp":"嫉妒抗性强化","VioletResultDown":"嫉妒威力降低","VioletResultUp":"嫉妒威力提升","VioletTakeDamageDown":"嫉妒守护",
+"VioletTakeDamageUp":"嫉妒易损","VioletUnderstand":"理解","Vulnerable":"易损","VulnerableShieldChun":"护云-春 [護雲-春]",
+"WOverCharge":"过度充能","WaitingXichun":"待","WaitingforCommandMod":"待命状态","WalpuTenBattleFieldKnow":"掌握战况",
+"WalpuTenComboWedge":"胜机","WalpuTenHard":"困难难度","WalpuTenWedgeMarkGold":"金色印记[楔]","WalpuTenWedgeMarkSilver":"银色印记[楔]",
+"WalpuTenWedgeOffice":"楔子事务所","WanderingFootsteps":"破灭将至","WanderingFootsteps_LowMorale":"破灭","WanderingFootsteps_Main":"破灭将至",
+"WanderingFootsteps_Panic":"破灭","WanderingFootsteps_Sub":"破灭将至","Wariness":"戒心","WarinessHonglu":"倾听的刑罚",
+"WaterPocket":"液囊","WaveFoxUmbrella":"保护伞","WaveSinking":"逆流","WaxWing_LowMorale":"蜡翼",
+"WaxWing_Panic":"蜡翼","WeakWithering_LowMorale":"胡乱缝纫","WeakWithering_Panic":"胡乱缝纫","Weak_Chicken":"鸡群的末日菜肴",
+"WeakenDOQ":"苦厄灾难","WeaknessAnalysis":"弱点分析","WedgeMarkGreen":"楔子-辛克莱","WedgeMarkYellow":"楔子-堂吉诃德",
+"WedgeOffice":"楔子事务所","WedgeOffice_LowMorale":"楔子事务所","WedgeOffice_Panic":"楔子事务所","WeighedMurderousIntend":"深深压抑的杀气",
+"WeighedMurderousIntendHard":"深深压抑的杀气","WeightOfResponsibility_LowMorale":"是时候放弃我的梦了…","WeightOfResponsibility_Panic":"作为父亲，为了家人…","Whistle_Courage":"战胜恐惧的勇气",
+"Whistle_Fear":"令人恐惧的哨音","WideAreaRampage":"广域乱射","WildHunt":"狂猎","WildernessSurvivalModule":"小帮手-野外维生单元",
+"WillAwakenSinclair":"心-某个辛克莱","WindBlade":"墨工坊-锐 二式拔刀/动力：鬼怪之火","WindBladeIshmael":"墨工坊-锐 二式拔刀/动力：鬼怪之火","WitheredWood_LowMorale":"古木化",
+"WitheredWood_Panic":"古木化","WornHeart":"磨灭的心","WornHeartGreg":"磨灭的心","WornOutKnight":"饱经风霜的骑士",
+"WrappedCurseTag":"纠缠的咒符","WrappedCurseTagRe":"纠缠的咒符","YellowHarpoon":"蜜黄标枪","YellowHarpoonSin":"心-蜜黄标枪",
+"YesDragonGift":"葬花楔","YesDragonHostility":"逆鳞","YesdragonBlood":"污血泪","YesdragonBloodAlly":"积雨",
+"YesdragonBurst":"刃棘","YesdragonEnhance":"龙取","YesdragonEnhanceHead":"孑然一身-君","YesdragonHarpoon":"葬花楔-春",
+"YesdragonNodie":"不许","YesdragonPower":"龙气","YesdragonScale":"覆盖的鳞片","YesdragonSelf":"葬花针",
+"YesdragonSelfRefraction":"葬花针","YesdragonWind":"变化无常的慈悲","YisangParryGubo":"责任感","YisangWeapon01Hatchet":"用手斧将肋骨砍下时…",
+"YisangWeapon02Stiletto":"用锥将肺贯穿时…","YisangWeapon03Greatsword":"用手半剑将肩膀击碎时…","YisangWeapon04Rapier":"应该用刺剑在身体上开超过十个洞时…","YisangWeapon05Sledgehammer":"应该用锤子将后脑敲碎时…",
+"YisangWeapon06Ultragreatsword":"应该用大剑将躯干劈开时…","YisangWeapon07Lance":"应该用长枪刺穿一个20英寸的洞时…","YisangWeapon08Chain":"应该用鞭子抽落上万块肉时…","YisangWeapon09Scythe":"应该用镰刀…像某人一般沿着空间斩裂时…",
+"Yummy_Lowmorale":"变好吃了","Yummy_Panic":"变好吃了","Yurodivy_LowMorale":"瓦解的同盟","Yurodivy_Panic":"瓦解的同盟",
+"Zazen":"禅那","ZiluDebuff":"杀气抑制","targetDye_LowMorale":"堵塞的机器","targetDye_Panic":"堵塞的机器"
+};
+/* 词根表：长的排前面，命中即切走，未识别的片段原样保留，保证新 buff 也能看懂大概 */
+const BV_WORDS = [
+  /* 组合型：长的先切走，拼出来能直接读 */
+  ['TakeAtkDamageMultiplierByStack','受到伤害%（按层数）'],
+  ['AtkDamageMultiplierByStack','造成伤害%（按层数）'],
+  ['DefAdderByStackCeilToInt','防御等级加成（按层数·向上取整）'],
+  ['DefAdderByStack','防御等级加成（按层数）'],
+  ['AtkAdderIfNotDamagedPrevTurn','上一回合未受伤则攻击等级加成'],
+  ['AtkAdderByStack','攻击等级加成（按层数）'],
+  ['MaxSpeedAdderIncludeFirstTurn','最大速度加成（含首回合）'],
+  ['MinSpeedAdderIncludeFirstTurn','最小速度加成（含首回合）'],
+  ['MaxSpeedAdder','最大速度加成'],
+  ['MinSpeedAdder','最小速度加成'],
+  ['MaxHpMultiplierBossRoomOnly','体力上限%（仅 BOSS 房）'],
+  ['MaxHpMultiplierRail','体力上限%（镜牢铁路）'],
+  ['MaxHpReducerMirrorDungeonPersonality','体力上限削减（镜牢·人格）'],
+  ['DefaultMaxHpMultiplier','默认体力上限%'],
+  ['CoinScaleAdderByAtkType','硬币威力加成（按攻击类型）'],
+  ['PlusCoinScaleAdder','正面硬币威力加成'],
+  ['MinusCoinScaleAdder','负面硬币威力加成'],
+  ['DefSkillPowerResultAdder','防御技能威力加成'],
+  ['SkillPowerAdder','技能威力加成'],
+  ['TakeAtkDamageMultiplier','受到伤害%'],
+  ['TakeHpHealMultiplier','受到治疗量%'],
+  ['TakeBuffTurnAdder','受到效果持续回合+'],
+  ['GiveBuffOnRoundStartToAllEnemy','回合开始时给予全体敌方'],
+  ['GiveBuffOnRoundStartToAllAlly','回合开始时给予全体友方'],
+  ['GiveBuffOnFirstRoundStartPerWave','每波首回合开始时给予'],
+  ['GiveBuffOnBattleStart','战斗开始时给予'],
+  ['GiveBuffOnRoundStart','回合开始时给予'],
+  ['GiveBuffOnReleaseStandBy','解除待机时给予'],
+  ['GiveBuffOnKill','击杀时给予'],
+  ['GiveBuffOnDie','死亡时给予'],
+  ['GiveBuffOnHit','受击时给予'],
+  ['GiveRandomNegativeSinbuffOnRoundStart','回合开始时随机给予负面罪孽效果'],
+  ['AddSinStockOnKillTargetByUsedSkillAttribute','击杀目标时按所用技能属性获得罪孽资源'],
+  ['GainSinStockOnDieByDefaultSkill','死亡时按基础技能获得罪孽资源'],
+  ['HealSelfOnSucceedAttackByDmgRatio','攻击成功时按伤害比例回复体力'],
+  ['RecoverSelfHpOnSucceedAttackByDmg','攻击成功时按伤害回复体力'],
+  ['RecoverSelfMpOnRoundStart','回合开始时回复理智'],
+  ['GiveHpDmgAsValueAndIncreaseOnRESelf','反击自身时造成体力伤害并递增'],
+  ['GiveMpDmgAsValueOnRESelf','反击自身时造成理智伤害'],
+  ['CantRecoverMpOverValue','理智恢复不超过上限值'],
+  ['CriticalDamageBoostWithBuffUse','暴击伤害提升（消耗效果时）'],
+  ['AttackDmgMultiplierSpecificType','特定类型攻击伤害%'],
+  ['RemoveFirstBreakSection','移除首次混乱区间'],
+  ['ResistAdderForLastBoss','抗性加成（最终 BOSS）'],
+  ['LoseTurnOnRoundEnd','回合结束时减少持续回合'],
+  ['FutureEyeOnRodionLimitPerTurn','未来视·罗佳（每回合上限）'],
+  ['SlotWeightAdder','行动槽权重加成'],
+  ['DefaultLevelAdder','默认等级加成'],
+  ['IgnoreBreak','无视混乱'],
+  ['ToggleSkill','技能切换'],
+  /* 前缀映射：数字型枚举名也能出中文 */
+  ['SpiderHouse','蜘蛛屋'],
+  ['RougeFamily','胭脂家族'],
+  ['SojiRyoshu','清扫·良秀'],
+  ['Heishou','黑兽'],
+  ['MD7Limit','镜牢7 限制'],
+  ['MD6Limit','镜牢6 限制'],
+  ['MRR','镜牢铁路'],
+  ['ChangeToSuperCoinIfDefaultAttackSkill','基础攻击硬币转为不可摧毁'],
+  ['IgnoreBreakExceptForcedCase','无视混乱（不含强制）'],
+  ['OathFieldAuraToLeNoirAlly','神域光环·黑派友方加成'],
+  ['OathFieldAuraToAlly','神域光环·友方护盾'],
+  ['OathFieldAuraToEnemy','神域光环·敌方削弱'],
+  ['OathFieldMapEffect','神域领域·全场'],
+  ['NoirShieldUp','护盾提升'],
+  ['NoirHaloEffect','漆黑之神光环'],
+  ['DefaultAttackSkill','基础攻击技能'],
+  ['SuperCoin','不可摧毁硬币'],
+  ['DefaultAtkSkillAtkDamageMultiplier','攻击技能伤害倍率'],
+  ['DefaultSkillCriticalDmgMultiplier','暴击伤害倍率'],
+  ['DefenseParryingReducer','防御拼点削减'],
+  ['Tier2SkillPowerResultAdder','二阶技能威力加成'],
+  ['SkillPowerResultAdder','技能威力加成'],
+  ['ParryingResultAdder','拼点结果加成'],
+  ['GiveBuffOnSucceedAttack','攻击成功时给予'],
+  ['DestroyEachOtherBuff','互相销毁绑定效果'],
+  ['LoseAllStackOnBattleEnd','战斗结束时失去全部层数'],
+  ['LoseStackOnRoundEnd','回合结束时失去层数'],
+  ['GiveBuffOnBattleEnd','战斗结束时给予'],
+  ['SwordPlayOfTheBlade','本国剑术'],
+  ['AcummulateAlcohol','累积酒精'],
+  ['AccumulateAlcohol','累积酒精'],
+  ['WithLimitCount','次数上限'],
+  ['ViaBuffCheck','经效果判定'],
+  ['DevideByStack','按层数均分'],
+  ['TiedWithRopeID','与押送绳绑定'],
+  ['Bladelineage','剑血脉'],
+  ['GiveBuffOn','给予效果·当'],
+  ['LoseAllStack','失去全部层数'],
+  ['LoseStack','失去层数'],
+  ['SucceedAttack','攻击成功'],
+  ['KimPersonal','金·专属'],
+  ['PerStack','每层'],
+  ['AsStack','按层数'],
+  ['ByStack','按层数'],
+  ['SpeedAdder','速度加成'],
+  ['AtkAdder','攻击加成'],
+  ['WindBlade','风刃'],
+  ['RoundEnd','回合结束'],
+  ['BattleEnd','战斗结束'],
+  ['Honglu','鸿璐'],
+  ['Ishmael','以实玛利'],
+  ['Pride','傲慢'],
+  ['Noir','黑派'],
+  ['DonQuixote','堂吉诃德'],
+  ['Halo','光环'],
+  ['Shield','护盾'],
+  ['Oath','誓约'],
+  ['Field','领域'],
+  ['Aura','光环'],
+  ['ToAlly','·友方'],
+  ['ToEnemy','·敌方'],
+  ['Ally','友方'],
+  ['Enemy','敌方'],
+  ['MapEffect','·全场'],
+  ['Effect','效果'],
+  ['Ignore','无视'],
+  ['ChangeTo','转换为'],
+  ['Coin','硬币'],
+  ['Stack','层数'],
+  ['Buff','效果'],
+  /* 通用词根：任何没上表的新标识也能拼出大致意思，绝不留裸英文 */
+  ['AddSinStockOnKillTarget','击杀目标时获得罪孽资源'],
+  ['AddAdditionalGiveBuffStack','额外给予效果层数'],
+  ['AddForceGiveBuffOnRoundEnd','回合强制结束时给予效果'],
+  ['AddBuffStackMultiplier','效果层数倍率'],
+  ['AddGiveBuffCount','给予效果次数'],
+  ['AddSkillPowerData','技能威力数据'],
+  ['AddSuperCoinByStack','不可摧毁硬币（按层数）'],
+  ['SuperCoinByStack','不可摧毁硬币（按层数）'],
+  ['AddHpMultiplier','体力%'],
+  ['AddSinStock','获得罪孽资源'],
+  ['AddLowestSinStock','获得最低罪孽资源'],
+  ['AddMultiplier','%'],
+  ['CntOnSucceedAttack','攻击成功时次数'],
+  ['CntOnKill','击杀时次数'],
+  ['ByUsedSkillAttribute','按所用技能属性'],
+  ['SinStockByAttrType','罪孽资源（按属性类型）'],
+  ['ByAttrType','按属性类型'],
+  ['AttrType','属性类型'],
+  ['ByThis','按自身'],
+  ['BySkill','按技能'],
+  ['ActionModel','行动模型'],
+  ['OnKillOrBreak','击杀或破坏时'],
+  ['OnBattleStart','战斗开始时'],
+  ['OnBattleEnd','战斗结束时'],
+  ['OnRoundStart','回合开始时'],
+  ['OnRoundEnd','回合结束时'],
+  ['OnRemove','移除时'],
+  ['OnSucceed','成功时'],
+  ['OnKill','击杀时'],
+  ['OnDie','死亡时'],
+  ['OnHit','受击时'],
+  ['GiveBuffCount','给予效果次数'],
+  ['AdditionalGiveBuff','额外给予效果'],
+  ['Additional','额外'],
+  ['Percentage','百分比'],
+  ['Percent','百分比'],
+  ['Ratio','比例'],
+  ['Attribute','属性'],
+  ['Attr','属性'],
+  ['Activate','触发'],
+  ['Active','生效'],
+  ['Count','次数'],
+  ['Cnt','次数'],
+  ['Alone','单独'],
+  ['Target','目标'],
+  ['Choice','选择'],
+  ['Force','强制'],
+  ['Lowest','最低'],
+  ['This','自身'],
+  ['Size','体型'],
+  ['Add','获得'],
+  ['LimitPerTurn','每回合上限'],
+  ['PerTurn','每回合'],
+  ['TurnAdder','持续回合+'],
+  ['LoseTurn','减少持续回合'],
+  ['IncludeFirstTurn','含首回合'],
+  ['FirstTurn','首回合'],
+  ['BossRoomOnly','仅 BOSS 房'],
+  ['CeilToInt','向上取整'],
+  ['MirrorDungeon','镜牢'],
+  ['Personality','人格'],
+  ['Rail','镜牢铁路'],
+  ['SinStock','罪孽资源'],
+  ['Sinbuff','罪孽效果'],
+  ['Negative','负面'],
+  ['Positive','正面'],
+  ['Random','随机'],
+  ['PlusCoin','正面硬币'],
+  ['MinusCoin','负面硬币'],
+  ['CoinScale','硬币威力'],
+  ['SkillPower','技能威力'],
+  ['ParryingResult','拼点结果'],
+  ['DefSkill','防御技能'],
+  ['DefaultAtkSkill','基础攻击技能'],
+  ['DefaultSkill','基础技能'],
+  ['CriticalDamage','暴击伤害'],
+  ['CriticalDmg','暴击伤害'],
+  ['DmgRatio','伤害比例'],
+  ['GiveHpDmg','造成体力伤害'],
+  ['GiveMpDmg','造成理智伤害'],
+  ['TakeAtkDamage','受到伤害'],
+  ['AtkDamage','造成伤害'],
+  ['AtkAndTakeAtk','造成与受到'],
+  ['AtkAndDef','攻击与防御'],
+  ['HealSelf','回复自身体力'],
+  ['RecoverSelfHp','回复自身体力'],
+  ['RecoverSelfMp','回复自身理智'],
+  ['Heal','治疗'],
+  ['Recover','回复'],
+  ['RESelf','反击自身时'],
+  ['ByDmgRatio','按伤害比例'],
+  ['ByDmg','按伤害'],
+  ['ByAtkType','按攻击类型'],
+  ['AtkType','攻击类型'],
+  ['SpecificType','特定类型'],
+  ['TextOnly','仅文本'],
+  ['IfNotDamagedPrevTurn','上一回合未受伤时'],
+  ['PrevTurn','上一回合'],
+  ['OnSucceedAttack','攻击成功时'],
+  ['Succeed','成功'],
+  ['Multiplier','倍率'],
+  ['Reducer','削减'],
+  ['Adder','加成'],
+  ['Weight','权重'],
+  ['Slot','行动槽'],
+  ['Resist','抗性'],
+  ['Protect','保护'],
+  ['Support','支援'],
+  ['Golden','黄金'],
+  ['Opportunity','机会'],
+  ['Suspend','停止'],
+  ['Time','时间'],
+  ['Rental','租赁'],
+  ['VibrationChain','振动·连锁'],
+  ['VibrationBleeding','振动·流血'],
+  ['Vibration','振动'],
+  ['Bleeding','流血'],
+  ['Laceration','裂伤'],
+  ['Crack','裂纹'],
+  ['Breath','呼吸'],
+  ['Focusing','聚焦'],
+  ['Ignition','点火'],
+  ['Echo','回响'],
+  ['Chain','连锁'],
+  ['Continue','持续'],
+  ['Distribution','扩散'],
+  ['Entangle','纠缠'],
+  ['Unknown','未知'],
+  ['Dmg','伤害'],
+  ['Atk','攻击'],
+  ['Def','防御'],
+  ['Hp','体力'],
+  ['Mp','理智'],
+  ['Max','最大'],
+  ['Min','最小'],
+  ['Turn','回合'],
+  ['Round','回合'],
+  ['Start','开始'],
+  ['End','结束'],
+  ['Wave','波次'],
+  ['Level','等级'],
+  ['Kill','击杀'],
+  ['Die','死亡'],
+  ['Hit','受击'],
+  ['Clash','拼点'],
+  ['Take','受到'],
+  ['Give','给予'],
+  ['Attack','攻击'],
+  ['Damage','伤害'],
+  ['Speed','速度'],
+  ['Scale','威力'],
+  ['Limit','上限']
+];
+function bvAutoZh(s){
+  let out = '', i = 0;
+  while(i < s.length){
+    let hit = null;
+    for(let x = 0; x < BV_WORDS.length; x++){
+      if(s.startsWith(BV_WORDS[x][0], i)){ hit = BV_WORDS[x]; break; }
+    }
+    if(hit){ out += hit[1]; i += hit[0].length; continue; }
+    let j = i + 1;
+    while(j < s.length && !/[A-Z_0-9_]/.test(s[j])) j++;
+    out += s.slice(i, j);
+    i = j;
+  }
+  return out;
+}
+/* ── buff 名字统一出口 ──────────────────────
+   顺序：① 官方中文名总表 BV_BUFF_ZH（按枚举名）
+        ② 运行时采集到的名字（已经是中文的才认）
+        ③ 后端随条目下发的 cn 字段
+        ④ 英文枚举名（实在没有中文就亮出来，总比只剩编号强）
+        ⑤ 「效果 #关键字」 */
+const BV_CJK = /[\u3400-\u9fff\uf900-\ufaff]/;
+function bvHasCjk(s){ return BV_CJK.test(String(s == null ? '' : s)); }
+/* 按枚举名查中文名：查不到返回空串 */
+function bvBuffCnOf(enumName, name){
+  const en = String(enumName == null ? '' : enumName).trim();
+  if(en && BV_BUFF_ZH[en]) return BV_BUFF_ZH[en];
+  const nm = String(name == null ? '' : name).trim();
+  if(nm && bvHasCjk(nm)) return nm;
+  /* 总表没收录的新 buff：拿词根表硬拼，只有拼出来一个英文字母都不剩才敢用 */
+  if(en){
+    let au = '';
+    try{ au = bvAutoZh(en); }catch(e){ au = ''; }
+    au = String(au || '').trim();
+    if(au && !/[A-Za-z]/.test(au)) return au;
+  }
+  return '';
+}
+/* catalog 里只有关键字编号时，反查枚举名（指派页 / BOSS 页用得到） */
+function bvEnumOfKw(kw){
+  const k = String(kw == null ? '' : kw).trim();
+  if(!k || typeof catalog === 'undefined' || !catalog || !Array.isArray(catalog.buffs)) return '';
+  if(!catalog.__kwIdx){
+    const m = {};
+    catalog.buffs.forEach(b=>{ if(b && b.name != null) m[String(b.kw)] = b.name; });
+    Object.defineProperty(catalog, '__kwIdx', {value:m, enumerable:false, configurable:true});
+  }
+  return catalog.__kwIdx[k] || '';
+}
+/* buff 主标题：中文名优先，永远不返回空串 */
+function bvBuffLabel(b){
+  if(b == null) return '';
+  if(typeof b === 'string') return bvBuffCnOf(b, '') || b;
+  let en = String(b.enum == null ? '' : b.enum).trim();
+  /* 条目只带编号时（老配置 / 手动填的关键字）反查 catalog 拿枚举名，否则中文名总表用不上 */
+  if(!en && b.kw != null) en = bvEnumOfKw(b.kw);
+  const cn = bvBuffCnOf(en, b.name) || String(b.cn == null ? '' : b.cn).trim();
+  if(cn) return cn;
+  if(en) return en;
+  const nm = String(b.name == null ? '' : b.name).trim();
+  if(nm) return nm;
+  return '效果 #' + (b.kw == null ? '?' : b.kw);
+}
+/* 副标题（英文标识）：主标题已经是中文时把英文原样挂出来，方便和游戏内对得上 */
+function bvBuffSub(b){
+  if(b == null || typeof b === 'string') return '';
+  const parts = [];
+  const kw = (b.kw == null || String(b.kw).trim() === '') ? '' : '#' + String(b.kw).trim();
+  if(kw) parts.push(kw);
+  const en = String(b.enum == null ? '' : b.enum).trim();
+  const nm = String(b.name == null ? '' : b.name).trim();
+  if(en && !bvHasCjk(en) && en !== bvBuffLabel(b)) parts.push(en);
+  else if(nm && !bvHasCjk(nm) && nm !== en) parts.push(nm);
+  return parts.join(' · ');
+}
 
-/* 把「后端已有的覆盖 + 本地还没提交的改动」拼成整份配置文本 */
+/* 界面上不许出现裸英文标识：翻不出来就退回「第 N 项能力」，英文原文只进 title */
+function bvSurfaceZh(s){
+  const t = String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+  if(!t) return '';
+  if(/[A-Za-z]{2,}/.test(t)) return '';
+  return t;
+}
+function bvAbilityLabel(a){
+  const tpl = (a && a.tpl) ? String(a.tpl).trim() : '';
+  if(tpl){
+    const percent = /\{0\}\s*%/.test(tpl);
+    let val = (a.orig == null) ? 0 : a.orig;
+    let s = tpl.split('{0}').join(bvFmtNum(val, percent));
+    s = s.replace(/\{\d+\}/g, '[*]').replace(/\s+/g, ' ').trim();
+    const ok = bvSurfaceZh(s.replace(/\[\*\]/g, ''));
+    if(ok){
+      if(s.length > 30) s = s.slice(0, 30) + '…';
+      return s;
+    }
+  }
+  const raw = (a && a.n && String(a.n).trim()) || (a && a.k && String(a.k).trim()) || '';
+  if(raw){
+    let z = bvSurfaceZh(BV_ABILITY_ZH[raw] || bvAutoZh(raw));
+    if(z){
+      if(z.length > 26) z = z.slice(0, 26) + '…';
+      return z;
+    }
+  }
+  return '第 ' + ((a && a.i != null ? a.i : 0) + 1) + ' 项能力';
+}
+
+const bvDraft = { stack:{}, val:{} };
+/* 「效果说明」展开了哪些 buff（按关键字记，重建列表不回缩） */
+const bvDescOpen = {};
+/* buff 值列表的签名（原先只赋值不声明，首屏读它就是 ReferenceError，整块列表渲染会中断） */
+let _bvSig = null;
+/* 指派页被动行的「效果说明」展开了哪些被动（按 ID 记，重建列表不回缩） */
+const asgDescOpen = {};
+/* 0 = 我方，1 = 敌方。同一条 buff 两边都会出现，草稿键统一带 m: / f: 前缀分开存 */
+let bvSide = 0;
+const BV_FOE = 1;
+/* 敌方分区里，敌人自己给自己上的 buff（self=1）默认收起 */
+let bvShowSelf = false;
+const bvDraftKey = b=> ((b && b.side) ? 'f' : 'm') + ':' + b.kw;
+/* 兜底：老缓存页面里可能已按 function 形式引用过，这里再挂一份同名函数 */
+function bvDraftKeyOf(b){ return bvDraftKey(b); }
+
+/* 我方 / 敌方 分区切换条 */
+function paintBvSideTabs(hostEl){
+  const host = hostEl || document.getElementById('bvSideTabs');
+  if(!host) return;
+  host.innerHTML = '';
+  [['我方 buff', 0], ['敌方持有的我方 buff', BV_FOE]].forEach(pair=>{
+    const b = document.createElement('button');
+    b.className = 'btn btn-mini' + (bvSide === pair[1] ? ' on' : '');
+    b.textContent = pair[0];
+    b.title = pair[1] ? '敌人身上的 buff：改了对面也会跟着变强或变弱' : '我方单位身上的 buff';
+    b.addEventListener('click', ()=>{
+      if(bvSide === pair[1]) return;
+      bvSide = pair[1];
+      _bvSig = null;
+      paintBvSideTabs();
+      buildBuffValueRows(true);
+    });
+    host.appendChild(b);
+  });
+  const sb = document.createElement('button');
+  sb.className = 'btn btn-mini';
+  sb.id = 'bvSaveBtn';
+  sb.textContent = '保存';
+  sb.addEventListener('click', ()=>{ bvCommit(); });
+  host.appendChild(sb);
+  paintBvSaveBtn();
+}
+
+/* 把「后端已有的覆盖 + 本地还没提交的改动」拼成整份配置文本；敌方行加 foe. 前缀 */
 function bvCfgText(){
   const stack = {}, val = {};
   (seen.buffValues||[]).forEach(b=>{
-    const k = String(b.kw);
+    const p = b.side ? 'foe.' : '';
+    const k = p + b.kw;
     if(b.stackCfg!=null) stack[k] = b.stackCfg;
     (b.abil||[]).forEach(a=>{ if(a.cfg!=null) val[k+'.'+a.i] = a.cfg; });
   });
   Object.keys(bvDraft.stack).forEach(k=>{
     const v = bvDraft.stack[k];
-    if(v==null) delete stack[k]; else stack[k] = v;
+    const kk = (k.charAt(0)==='f' ? 'foe.' : '') + k.slice(2);
+    if(v==null) delete stack[kk]; else stack[kk] = v;
   });
   Object.keys(bvDraft.val).forEach(k=>{
     const v = bvDraft.val[k];
-    if(v==null) delete val[k]; else val[k] = v;
+    const kk = (k.charAt(0)==='f' ? 'foe.' : '') + k.slice(2);
+    if(v==null) delete val[kk]; else val[kk] = v;
   });
+  const foeRank = k => (k.indexOf('foe.')===0 ? 1 : 0);
+  const numOf = k => Number(k.replace('foe.','').split('.')[0]);
+  const idxOf = k => Number(k.split('.').pop());
   const lines = [];
-  Object.keys(stack).sort((a,b)=>Number(a)-Number(b)).forEach(k=>lines.push('stack.'+k+'='+stack[k]));
-  Object.keys(val).sort().forEach(k=>lines.push('val.'+k+'='+val[k]));
+  Object.keys(stack).sort((a,b)=>{
+    const fa = foeRank(a), fb = foeRank(b);
+    if(fa !== fb) return fa - fb;
+    return numOf(a) - numOf(b);
+  }).forEach(k=>lines.push((k.indexOf('foe.')===0 ? 'foe.stack.'+k.slice(4) : 'stack.'+k) + '=' + stack[k]));
+  Object.keys(val).sort((a,b)=>{
+    const fa = foeRank(a), fb = foeRank(b);
+    if(fa !== fb) return fa - fb;
+    const na = numOf(a), nb = numOf(b);
+    if(na !== nb) return na - nb;
+    return idxOf(a) - idxOf(b);
+  }).forEach(k=>lines.push((k.indexOf('foe.')===0 ? 'foe.val.'+k.slice(4) : 'val.'+k) + '=' + val[k]));
   return lines.join('\n');
 }
 
-async function bvCommit(){
-  try{
-    const r = await fetch('/api/buffvalue/set', {
-      method:'POST',
-      headers:{'Content-Type':'text/plain;charset=utf-8'},
-      body: bvCfgText()
-    });
-    const st = await r.json();
-    if(st && st.ok===false){ toast('保存失败：' + (st.error||''), true); return; }
-    bvDraft.stack = {}; bvDraft.val = {};
-    applyState(st, true);
-    toast('已生效');
-  }catch(e){ toast('保存失败：' + e.message, true); }
+let bvDirty = 0;              /* 未落盘的改动条数：>0 时「保存」按钮高亮 */
+function bvMarkDirty(n){ bvDirty = (n == null ? 0 : n); paintBvSaveBtn(); }
+function paintBvSaveBtn(){
+  const b = document.getElementById('bvSaveBtn');
+  if(!b) return;
+  b.classList.toggle('on', bvDirty > 0);
+  b.textContent = bvDirty > 0 ? ('保存改动（' + bvDirty + '）') : '保存';
+  b.title = bvDirty > 0 ? '有 ' + bvDirty + ' 处改动还没落盘，点这里立刻写入配置文件' : '改动会随输入框失焦自动保存，这里可以手动补一刀';
 }
 
-function bvNumInput(value, ph, title, onChanged){
+let bvBusy = false, bvAgain = false;
+async function bvCommit(){
+  /* 点「保存」和输入框失焦常常同时触发，这里串行化：
+     否则后一发可能带着已清空的草稿、甚至空文本，把先写进去的配置整份抹掉 */
+  if(bvBusy){ bvAgain = true; return; }
+  bvBusy = true;
+  try{
+    for(;;){
+      bvAgain = false;
+      const text = bvCfgText();
+      const lines = text ? text.split('\n').filter(x=>x.trim().length && x.trim().charAt(0) !== '#') : [];
+      if(lines.length === 0){
+        /* 一条有效配置都没有就不发请求，绝不拿空文本覆盖已有配置 */
+        bvMarkDirty(0);
+        break;
+      }
+      const r = await fetch('/api/buffvalue/set', {
+        method:'POST',
+        headers:{'Content-Type':'text/plain;charset=utf-8'},
+        body: text
+      });
+      const st = await r.json();
+      if(st && st.ok===false){ toast('保存失败：' + (st.error||'后端没接住这份配置'), true); break; }
+      bvDraft.stack = {}; bvDraft.val = {};
+      bvMarkDirty(0);
+      applyState(st, true);
+      toast('已保存 ' + lines.length + ' 行，已立即生效');
+      if(!bvAgain) break;
+    }
+  }catch(e){ toast('保存失败：' + e.message, true); }
+  finally{ bvBusy = false; }
+}
+
+let bvTypeTimer = 0;
+let bvSearch = '';      /* buff 搜索词：名称/枚举/关键字/持有者都能搜 */
+let bvOnlyChg = false;  /* 只看改过的条目 */
+
+/* 定位标记：跟某个基准值不一致时就点亮（黄框），一眼看出哪条被动过 */
+function bvSyncChg(inp, cmp, mode){
+  if(!inp) return;
+  const v = String(inp.value == null ? '' : inp.value).trim();
+  let on = false;
+  if(v !== '') on = (mode === 'any') ? true : (v !== String(cmp == null ? '' : cmp).trim());
+  inp.classList.toggle('chg', on);
+  return on;
+}
+
+function bvNumInput(value, ph, title, onChanged, onType, cmp){
   const inp = document.createElement('input');
   inp.className = 'num-input';
   inp.type = 'text';
@@ -1389,30 +2941,383 @@ function bvNumInput(value, ph, title, onChanged){
   inp.placeholder = ph || '';
   inp.title = title || '';
   if(value!=null) inp.value = String(value);
+  /* 第 6 参 cmp：传 'any' 表示「填了就算改」，传具体值表示「跟它不同才算改」 */
+  const _cmpMode = (cmp === 'any') ? 'any' : 'val';
+  const _cmpVal = (cmp === 'any') ? null : cmp;
+  bvSyncChg(inp, _cmpVal, _cmpMode);
+  inp.addEventListener('input', ()=>{
+    bvSyncChg(inp, _cmpVal, _cmpMode);
+    if(onType) onType((inp.value||'').trim());
+    /* 停手 600ms 自动落盘：不用等失焦，改完就生效 */
+    clearTimeout(bvTypeTimer);
+    bvTypeTimer = setTimeout(()=>{ bvCommit(); }, 600);
+  });
   inp.addEventListener('change', ()=>{ onChanged((inp.value||'').trim()); });
-  inp.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); inp.blur(); } });
+  inp.addEventListener('keydown', e=>{
+    if(e.key==='Enter'){ e.preventDefault(); clearTimeout(bvTypeTimer); bvCommit(); inp.blur(); return; }
+    /* ↑↓ 微调：省得为了改 1 点去重新敲一遍数字；Shift 一次走 10 */
+    if(e.key === 'ArrowUp' || e.key === 'ArrowDown'){
+      const cur = (inp.value||'').trim();
+      if(cur === '' || !/^-?\d+(\.\d+)?$/.test(cur)) return;
+      e.preventDefault();
+      const step = e.shiftKey ? 10 : 1;
+      const isInt = cur.indexOf('.') < 0;
+      let nv = Number(cur) + (e.key === 'ArrowUp' ? step : -step);
+      nv = isInt ? Math.round(nv) : (Math.round(nv * 1000) / 1000);
+      inp.value = String(nv);
+      bvSyncChg(inp, _cmpVal, _cmpMode);
+      if(onType) onType(inp.value);
+      clearTimeout(bvTypeTimer);
+      bvTypeTimer = setTimeout(()=>{ bvCommit(); }, 600);
+    }
+  });
   return inp;
+}
+
+/* ── buff 搜索过滤：只切 display，不重建 DOM，打字零闪烁 ── */
+function bvRowText(b){
+  const seg = [bvBuffLabel(b), bvBuffCnOf(b.enum, b.name), b.name || '', b.enum || '', '#' + b.kw, String(b.kw == null ? '' : b.kw), (b.owners || []).join(' ')];
+  return seg.join(' ').toLowerCase();
+}
+function bvRowChanged(b){
+  const dk = bvDraftKey(b);
+  if(bvDraft.stack[dk] !== undefined && bvDraft.stack[dk] !== null) return true;
+  if(b.stackCfg !== undefined && b.stackCfg !== null && String(b.stackCfg).trim() !== '') return true;
+  const abs = b.abil || [];
+  for(let i = 0; i < abs.length; i++){
+    const k = dk + '.' + abs[i].i;
+    if(bvDraft.val[k] !== undefined && bvDraft.val[k] !== null) return true;
+    if(abs[i].cfg !== undefined && abs[i].cfg !== null && String(abs[i].cfg) !== String(abs[i].orig)) return true;
+  }
+  return false;
+}
+function bvApplyFilter(listHost){
+  if(!listHost) return;
+  const q = bvSearch.trim().toLowerCase();
+  const items = listHost.querySelectorAll('[data-bvkw]');
+  let hit = 0, chgN = 0;
+  for(let i = 0; i < items.length; i++){
+    const el = items[i];
+    const isChg = el.getAttribute('data-bvchg') === '1';
+    if(isChg) chgN++;
+    let ok = true;
+    if(q && (el.getAttribute('data-bvtext') || '').indexOf(q) < 0) ok = false;
+    if(ok && bvOnlyChg && !isChg) ok = false;
+    el.style.display = ok ? '' : 'none';
+    if(ok) hit++;
+  }
+  const cnt = document.getElementById('bvFCnt');
+  if(cnt){
+    if(q || bvOnlyChg) cnt.innerHTML = '命中 ' + hit + ' / ' + items.length + (chgN ? ' · 已改 <b>' + chgN + '</b>' : '');
+    else cnt.innerHTML = '共 ' + items.length + ' 条' + (chgN ? ' · 已改 <b>' + chgN + '</b>' : '');
+  }
+  const wrap = listHost.parentElement || listHost;
+  let nm = document.getElementById('bvNoMatch');
+  if(!nm){
+    nm = document.createElement('div');
+    nm.id = 'bvNoMatch';
+    nm.className = 'bv-nomatch';
+    wrap.appendChild(nm);
+  }
+  if(items.length && hit === 0){
+    nm.textContent = bvOnlyChg && !q
+      ? '还没有改过的条目。把某个数值改一下，这里就会出现。'
+      : '没找到匹配「' + bvSearch.trim() + '」的 buff。换个词、或者清空搜索框看全部。';
+    nm.style.display = '';
+  } else {
+    nm.style.display = 'none';
+  }
+}
+function bvFilterBar(total){
+  const bar = document.createElement('div');
+  bar.className = 'bv-fbar';
+  bar.innerHTML = '<div class="fbox">'
+    + '<input type="text" id="bvSearchInput" spellcheck="false" autocomplete="off" placeholder="搜 buff 名称 / 关键字 / #编号 / 持有者" value="' + esc(bvSearch) + '">'
+    + '<button type="button" class="fclear' + (bvSearch ? ' on' : '') + '" id="bvSearchClear" title="清空搜索（Esc）">×</button>'
+    + '</div>'
+    + '<label class="fchk"><input type="checkbox" id="bvOnlyChg"' + (bvOnlyChg ? ' checked' : '') + '>只看改过的</label>'
+    + '<div class="fcnt" id="bvFCnt">共 ' + total + ' 条</div>';
+  return bar;
+}
+function bvBindFilterBar(bar, listHost){
+  if(!bar) return;
+  const inp = bar.querySelector('#bvSearchInput');
+  const clr = bar.querySelector('#bvSearchClear');
+  const chk = bar.querySelector('#bvOnlyChg');
+  const wipe = ()=>{
+    if(inp) inp.value = '';
+    bvSearch = '';
+    if(clr) clr.classList.remove('on');
+    bvApplyFilter(listHost);
+  };
+  if(inp){
+    inp.addEventListener('input', ()=>{
+      bvSearch = inp.value || '';
+      if(clr) clr.classList.toggle('on', !!bvSearch);
+      bvApplyFilter(listHost);
+    });
+    inp.addEventListener('keydown', e=>{
+      if(e.key === 'Escape'){ e.preventDefault(); wipe(); }
+      if(e.key === 'Enter'){
+        e.preventDefault();
+        /* 回车跳到第一条命中项，顺手把光标放到它的层数框里 */
+        const all = listHost.querySelectorAll('[data-bvkw]');
+        for(let i = 0; i < all.length; i++){
+          if(all[i].style.display !== 'none'){
+            all[i].scrollIntoView({ block: 'center', behavior: 'smooth' });
+            const n = all[i].querySelector('.num-input');
+            if(n) n.focus();
+            break;
+          }
+        }
+      }
+    });
+  }
+  if(clr) clr.addEventListener('click', ()=>{ wipe(); if(inp) inp.focus(); });
+  if(chk) chk.addEventListener('change', ()=>{ bvOnlyChg = !!chk.checked; bvApplyFilter(listHost); });
+  /* Ctrl+F / 直接按 / 就把光标丢进搜索框；只在第一次绑一次，免得重建时越绑越多 */
+  if(!window.__bvHotkeyBound){
+    window.__bvHotkeyBound = true;
+    document.addEventListener('keydown', e=>{
+      const el = document.getElementById('bvSearchInput');
+      if(!el) return;
+      const tag = (document.activeElement && document.activeElement.tagName) || '';
+      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(tag);
+      if((e.ctrlKey && (e.key === 'f' || e.key === 'F')) || (!typing && e.key === '/')){
+        e.preventDefault();
+        el.focus();
+        if(el.select) el.select();
+      }
+    });
+  }
+  bvApplyFilter(listHost);
+}
+
+/* ── 按人头像：最多上场七人，点谁看谁 ───────── */
+const SIN_NAMES = ['李箱','浮士德','堂吉诃德','良秀','默尔索','鸿璐','希斯克利夫','以实玛利','罗佳','辛克莱','奥提斯','格里高尔'];
+const SIN_COLOR = {
+  '李箱':'#3f9be0','浮士德':'#d9753c','堂吉诃德':'#d9b23c','良秀':'#c74360','默尔索':'#5d6675',
+  '鸿璐':'#38bfa0','希斯克利夫':'#cf5245','以实玛利':'#e0873c','罗佳':'#8a5fc4','辛克莱':'#4a90d4',
+  '奥提斯':'#4f7d55','格里高尔':'#8a7355'
+};
+let bvSelSlot = null;
+
+function sinOf(name){
+  const s = String(name||'');
+  for(let i = 0; i < SIN_NAMES.length; i++){ if(s.indexOf(SIN_NAMES[i]) >= 0) return SIN_NAMES[i]; }
+  return '';
+}
+/* 头像上那两个字：优先角色名，取不到就用名字最后一段 */
+function unitTag(u){
+  const sn = sinOf(u && u.name);
+  if(sn) return sn;
+  const segs = String((u && u.name) || '').trim().split(/\s+/).filter(x=>x.length > 0);
+  const t = segs.length ? segs[segs.length-1] : ('#' + (u && u.id));
+  return t.length > 4 ? t.slice(0, 4) : t;
+}
+
+function buildBvAvatars(){
+  const host = document.getElementById('bvAvatars');
+  if(!host) return;
+  const units = seen.liveUnits || [];
+  host.innerHTML = '';
+  if(!units.length){ host.style.display = 'none'; return; }
+  host.style.display = 'flex';
+  if(bvSelSlot === null || !units.some(u=>u.slot === bvSelSlot)) bvSelSlot = units[0].slot;
+
+  const cap = document.createElement('div');
+  cap.className = 'bv-avcap';
+  cap.textContent = '在场 ' + units.length + ' 人';
+  host.appendChild(cap);
+
+  units.forEach(u=>{
+    const tag = unitTag(u);
+    const bn = (u.buffs||[]).length, pn = (u.passives||[]).length;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'bv-avatar' + (u.slot === bvSelSlot ? ' on' : '');
+    btn.style.setProperty('--ac', SIN_COLOR[tag] || '#5a7a9a');
+    btn.title = (u.name || '') + '\nbuff ' + bn + ' 条 · 被动 ' + pn + ' 条';
+
+    const f = document.createElement('span'); f.className = 'av-face'; f.textContent = tag; btn.appendChild(f);
+
+    /* 人格头像：有头像图就盖住文字，取不到就老老实实显示角色名 */
+    const pid = (typeof u.persona === 'number' && u.persona >= 0) ? u.persona : u.id;
+    if(typeof pid === 'number' && pid >= 0){
+      const img = document.createElement('img');
+      img.className = 'av-img'; img.alt = ''; img.decoding = 'async';
+      let tries = 0;
+      const load = ()=>{ img.src = 'persona/' + pid + '.png' + (tries ? '?r=' + Date.now() : ''); };
+      img.addEventListener('load', ()=>{ f.style.display = 'none'; btn.classList.add('has-face'); });
+      img.addEventListener('error', ()=>{
+        if(tries++ < 3) setTimeout(load, 2500);
+        else img.remove();
+      });
+      load();
+      btn.appendChild(img);
+    }
+
+    const b1 = document.createElement('span'); b1.className = 'av-b'; b1.textContent = String(bn); btn.appendChild(b1);
+    const b2 = document.createElement('span'); b2.className = 'av-p'; b2.textContent = String(pn); btn.appendChild(b2);
+
+    btn.addEventListener('click', ()=>{
+      if(bvSelSlot === u.slot) return;
+      bvSelSlot = u.slot;
+      buildBuffValueRows(true);
+    });
+    host.appendChild(btn);
+  });
+}
+
+function bvSelBar(u){
+  const bar = document.createElement('div');
+  bar.className = 'bv-selbar';
+  const t = document.createElement('div');
+  t.className = 't';
+  t.textContent = u.name || ('单位 ' + u.id);
+  const s = document.createElement('div');
+  s.className = 's';
+  s.textContent = '站位 ' + u.slot + ' · buff ' + (u.buffs||[]).length + ' 条 · 被动 ' + (u.passives||[]).length + ' 条';
+  bar.appendChild(t);
+  bar.appendChild(s);
+  return bar;
+}
+
+function bvPassiveBlock(u){
+  const box = document.createElement('div');
+  box.className = 'bv-passives';
+  const h = document.createElement('div');
+  h.className = 'bv-ph';
+  h.textContent = '被动 ' + (u.passives||[]).length + ' 条';
+  box.appendChild(h);
+  const list = u.passives || [];
+  if(!list.length){
+    const e = document.createElement('div');
+    e.className = 'emptybox';
+    e.textContent = '这个人身上没有采集到被动。';
+    box.appendChild(e);
+    return box;
+  }
+  list.forEach(p=>{
+    const it = document.createElement('div');
+    it.className = 'bv-pitem';
+    const n = document.createElement('div');
+    n.className = 't';
+    n.textContent = (p.name || ('被动 ' + p.id)) + '  #' + p.id;
+    it.appendChild(n);
+    if(p.desc){
+      const d = document.createElement('div');
+      d.className = 's';
+      d.textContent = p.desc;
+      it.appendChild(d);
+    }
+    box.appendChild(it);
+  });
+  return box;
 }
 
 function buildBuffValueRows(force){
   const host = document.getElementById('bvRows');
   if(!host) return;
-  const list = seen.buffValues || [];
-  const sig = JSON.stringify(list);
+  const units = seen.liveUnits || [];
+  const sig = JSON.stringify([seen.buffValues, units, bvSelSlot, bvSide, bvShowSelf]);
   if(!force && sig === _bvSig && host.childElementCount) return;
   if(!force && document.activeElement && host.contains(document.activeElement)) return;
   _bvSig = sig;
+
+  const avHost = document.getElementById('bvAvatars');
+  let list = [];
+  let buffHost = host;
+
+  if(bvSide === BV_FOE){
+    /* 敌方分区：没有头像可选，直接按采集表列。
+       敌人自己给自己上的（self=1，比如虎标弹）默认不列，免得误当成我方施加的 */
+    if(avHost) avHost.style.display = 'none';
+    host.innerHTML = '';
+    const foeAll = (seen.buffValues||[]).filter(b=>!!b.side);
+    const foeSelfN = foeAll.filter(b=>b.self).length;
+    const foeList = foeAll.filter(b=> bvShowSelf || !b.self);
+    if(foeAll.length === 0){
+      const e = document.createElement('div');
+      e.className = 'emptybox';
+      e.textContent = '还没采集到敌方持有的我方 buff。进战斗过一回合，敌人身上挂着的 buff 会自动列在这里。';
+      host.appendChild(e);
+      return;
+    }
+    const bar = document.createElement('div');
+    bar.className = 'bv-selbar';
+    const cbId = 'bvShowSelfCb';
+    bar.innerHTML = '<div class="t">敌方持有的我方 buff</div><div class="s">共 ' + foeList.length + ' 条 · 这些是我方施加到敌人身上的 buff，改了对面身上这条也会跟着变</div><div class="s" style="margin-top:4px">改完立刻写盘生效；敌人身上已经挂着的层数，下一回合开始时会被补到你填的值（每场战斗只补一次，之后照常叠加）</div>'
+      + (foeSelfN ? ('<label class="s" style="display:flex;align-items:center;gap:5px;margin-top:7px;cursor:pointer"><input type="checkbox" id="' + cbId + '"' + (bvShowSelf?' checked':'') + '> 显示敌方自带的 ' + foeSelfN + ' 条（不是你施加的，改了也没意义）</label>') : '');
+    host.appendChild(bar);
+    const cb = document.getElementById(cbId);
+    if(cb) cb.addEventListener('change', ()=>{ bvShowSelf = !!cb.checked; _bvSig = ''; buildBuffValueRows(true); });
+    if(foeList.length === 0){
+      const e = document.createElement('div');
+      e.className = 'emptybox';
+      e.textContent = '敌人身上的 buff 全是他们自己给自己上的，暂时没有我方施加的条目。';
+      host.appendChild(e);
+      return;
+    }
+    const fhost = document.createElement('div');
+    fhost.style.display = 'flex';
+    fhost.style.flexDirection = 'column';
+    fhost.style.gap = '9px';
+    host.appendChild(fhost);
+    buffHost = fhost;
+    list = foeList;
+  } else {
+
+  if(avHost) avHost.style.display = '';
+  buildBvAvatars();
   host.innerHTML = '';
-  if(list.length === 0){
-    const e = document.createElement('div');
-    e.className = 'emptybox';
-    e.textContent = '还没采集到我方 buff。进战斗过一回合，我方单位身上的 buff 会自动列在这里。';
-    host.appendChild(e);
-    return;
+
+  if(units.length){
+    let cur = units.filter(x=>x.slot===bvSelSlot)[0];
+    if(!cur){ cur = units[0]; bvSelSlot = cur.slot; }
+    const byKw = {};
+    (seen.buffValues||[]).forEach(b=>{ if(!b.side) byKw[String(b.kw)] = b; });
+    list = (cur.buffs||[]).map(lb=>{
+      const full = byKw[String(lb.kw)];
+      if(full) return Object.assign({}, full, {stack: lb.stack, curStack: lb.stack});
+      return {kw: lb.kw, enum: lb.enum||'', name: lb.name||'', stack: lb.stack, abil: [], owners: []};
+    });
+    host.appendChild(bvSelBar(cur));
+    buffHost = document.createElement('div');
+    buffHost.style.display = 'flex';
+    buffHost.style.flexDirection = 'column';
+    buffHost.style.gap = '9px';
+    host.appendChild(buffHost);
+    if(list.length === 0){
+      const e = document.createElement('div');
+      e.className = 'emptybox';
+      e.textContent = '这个人身上现在没有 buff。';
+      buffHost.appendChild(e);
+    }
+  } else {
+    list = (seen.buffValues||[]).filter(b=>!b.side);
+    if(list.length === 0){
+      const e = document.createElement('div');
+      e.className = 'emptybox';
+      e.textContent = '还没采集到我方 buff。进战斗过一回合，我方单位身上的 buff 会自动列在这里。';
+      host.appendChild(e);
+      return;
+    }
   }
+  }
+  /* 搜索条：buff 一多就不用对着长列表瞎翻；重建时先清掉旧的，免得叠一堆 */
+  const _oldBars = document.querySelectorAll('.bv-fbar');
+  for(let i = 0; i < _oldBars.length; i++){ if(_oldBars[i].parentElement) _oldBars[i].parentElement.removeChild(_oldBars[i]); }
+  const _fb = bvFilterBar(list.length);
+  const _fbWrap = buffHost.parentElement || buffHost;
+  _fbWrap.insertBefore(_fb, buffHost);
+
   list.forEach(b=>{
-    const kw = String(b.kw);
+    const kw = bvDraftKey(b);
     const box = document.createElement('div');
+    box.setAttribute('data-bvkw', String(b.kw == null ? '' : b.kw));
+    box.setAttribute('data-bvtext', bvRowText(b));
+    box.setAttribute('data-bvchg', bvRowChanged(b) ? '1' : '0');
     box.style.display = 'flex';
     box.style.flexDirection = 'column';
     box.style.gap = '6px';
@@ -1426,9 +3331,12 @@ function buildBuffValueRows(force){
 
     const nm = document.createElement('div');
     nm.className = 'bname';
-    let sub = '#' + b.kw + (b.enum ? ' · ' + b.enum : '') + ' · 当前 ' + b.stack + ' 层';
+    let sub = '#' + b.kw + ' · 当前 ' + b.stack + ' 层';
     if(b.owners && b.owners.length) sub += ' · ' + b.owners.join('、');
-    nm.innerHTML = '<div class="t">' + esc(b.name || ('buff ' + b.kw)) + '</div><div class="s">' + esc(sub) + '</div>';
+    const bLab = bvBuffLabel(b);
+    if(b.enum && bvHasCjk(bLab) && b.enum !== bLab) sub = b.enum + ' · ' + sub;
+    nm.innerHTML = '<div class="t">' + esc(bLab) + '</div><div class="s">' + esc(sub) + '</div>';
+    nm.title = bLab + (b.enum ? '（' + b.enum + '）' : '') + (b.name && b.name !== bLab ? ' / 采集名：' + b.name : '');
     row.appendChild(nm);
 
     const cell = document.createElement('div');
@@ -1438,15 +3346,51 @@ function buildBuffValueRows(force){
     cap.style.marginBottom = '3px';
     cap.textContent = '施加层数';
     cell.appendChild(cap);
-    const curStack = (bvDraft.stack[kw] !== undefined) ? bvDraft.stack[kw] : b.stackCfg;
-    cell.appendChild(bvNumInput(curStack, '不改', '这类 buff 施加到我方时补到多少层', (raw)=>{
-      if(raw === ''){ bvDraft.stack[kw] = null; bvCommit(); return; }
+    /* 草稿键必须带 m:/f: 前缀：bvCfgText 是按这个前缀还原侧位的，
+       以前这里只写裸关键字，拼出来的行会错位成 stack.03 这种垃圾键，改什么都进不了配置 */
+    const dk = bvDraftKey(b);
+    const curStack = (bvDraft.stack[dk] !== undefined) ? bvDraft.stack[dk] : b.stackCfg;
+    cell.appendChild(bvNumInput(curStack, '不改', bvSide === BV_FOE ? '这条 buff 加到敌人身上时补到多少层' : '这类 buff 施加到我方时补到多少层', (raw)=>{
+      if(raw === ''){ bvDraft.stack[dk] = null; bvCommit(); return; }
       if(!/^-?\d+$/.test(raw)){ toast('层数要填整数', true); buildBuffValueRows(true); return; }
-      bvDraft.stack[kw] = parseInt(raw, 10);
+      bvDraft.stack[dk] = parseInt(raw, 10);
       bvCommit();
-    }));
+    }, (raw)=>{
+      if(raw === '') bvDraft.stack[dk] = null;
+      else if(/^-?\d+$/.test(raw)) bvDraft.stack[dk] = parseInt(raw, 10);
+      else return;
+      bvMarkDirty(Object.keys(bvDraft.stack).length + Object.keys(bvDraft.val).length);
+    }, 'any'));
     row.appendChild(cell);
     box.appendChild(row);
+    /* 官方 buff 说明（Lang/Bufs.json）：能力项标识翻不出来时，至少能看清这条 buff 到底做什么 */
+    if(b.desc){
+      const _dk2 = kw;
+      const dbtn = document.createElement('div');
+      dbtn.className = 's';
+      dbtn.style.fontSize = '11px';
+      dbtn.style.color = '#2d7bc2';
+      dbtn.style.cursor = 'pointer';
+      dbtn.style.userSelect = 'none';
+      const dbox = document.createElement('div');
+      dbox.style.fontSize = '11px';
+      dbox.style.lineHeight = '1.65';
+      dbox.style.whiteSpace = 'pre-wrap';
+      dbox.style.padding = '7px 9px';
+      dbox.style.borderRadius = '6px';
+      dbox.style.background = 'rgba(45,123,194,0.07)';
+      dbox.style.color = '#3d4a5c';
+      dbox.textContent = String(b.desc);
+      const _sync = ()=>{
+        const on = !!bvDescOpen[_dk2];
+        dbtn.textContent = on ? '▴ 收起效果说明' : '▾ 效果说明：这条 buff 到底干什么';
+        dbox.style.display = on ? 'block' : 'none';
+      };
+      dbtn.onclick = ()=>{ bvDescOpen[_dk2] = !bvDescOpen[_dk2]; _sync(); };
+      _sync();
+      box.appendChild(dbtn);
+      box.appendChild(dbox);
+    }
 
     const abs = b.abil || [];
     if(abs.length){
@@ -1464,23 +3408,44 @@ function buildBuffValueRows(force){
         t.style.overflow = 'hidden';
         t.style.textOverflow = 'ellipsis';
         t.style.marginBottom = '3px';
-        t.title = '#' + a.i + ' ' + (a.n || '');
-        t.textContent = '#' + a.i + ' ' + (a.n || '(未命名)') + ' · 原版 ' + a.orig;
+        const _lab = bvAbilityLabel(a);
+        t.textContent = '#' + a.i + ' ' + _lab + ' · 原版 ' + a.orig;
+        const _tip = ['#' + a.i + ' ' + _lab];
+        const _rawKey = String(a.n || a.k || '').trim();
+        if(_rawKey) _tip.push('标识 ' + _rawKey);
+        if(a.tpl) _tip.push('效果模板 ' + a.tpl);
+        if(a.d && a.d !== 'Unknown') _tip.push('描述键 ' + a.d);
+        _tip.push('当前 ' + a.cur);
+        if(a.iv) _tip.push('整数 ' + a.iv);
+        if(a.ct) _tip.push('硬币类型 ' + a.ct);
+        if(a.at) _tip.push('属性条件 ' + a.at);
+        if(a.ak) _tip.push('攻击条件 ' + a.ak);
+        t.title = _tip.join(' · ');
         it.appendChild(t);
-        const key = kw + '.' + a.i;
+        const key = bvDraftKey(b) + '.' + a.i;
         const curV = (bvDraft.val[key] !== undefined) ? bvDraft.val[key] : a.cfg;
         it.appendChild(bvNumInput(curV, String(a.orig), '这条 buff 的这项能力给多少数值', (raw)=>{
           if(raw === ''){ bvDraft.val[key] = null; bvCommit(); return; }
           if(isNaN(Number(raw))){ toast('数值要填数字', true); buildBuffValueRows(true); return; }
           bvDraft.val[key] = raw;
           bvCommit();
-        }));
+        }, (raw)=>{
+          if(raw === '') bvDraft.val[key] = null;
+          else if(!isNaN(Number(raw))) bvDraft.val[key] = raw;
+          else return;
+          bvMarkDirty(Object.keys(bvDraft.stack).length + Object.keys(bvDraft.val).length);
+        }, a.orig));
         wrapA.appendChild(it);
       });
       box.appendChild(wrapA);
     }
-    host.appendChild(box);
+    buffHost.appendChild(box);
   });
+  bvBindFilterBar(_fb, buffHost);
+  if(units.length){
+    const _cur = units.filter(x=>x.slot===bvSelSlot)[0] || units[0];
+    buffHost.appendChild(bvPassiveBlock(_cur));
+  }
 }
 
 /* ── 对面 BOSS 已有 buff ─────────────────── */
@@ -1633,7 +3598,7 @@ function bossRowEl(r){
 
   const nm = document.createElement('div');
   nm.className = 'bname';
-  const title = (r.name || r.ename || ('关键字 ' + r.kw));
+  const title = bvBuffLabel({kw:r.kw, enum:r.ename, name:r.name});
   let html = '<div class="t">' + esc(title) + (r.manual ? '<span class="tag-manual">手动</span>' : '') + '</div>';
   const sub = [];
   if(r.ename && r.ename !== title) sub.push(esc(r.ename));
@@ -1804,16 +3769,977 @@ function buildPane(){
   host.innerHTML = '';
   if(activeTab==='bossbuff') host.appendChild(bossBuffPane());
   else if(activeTab==='keep') host.appendChild(keepPane());
+  else if(activeTab==='assign') host.appendChild(assignPane());
   else host.appendChild(mainPane());
   host.classList.remove('active');
   void host.offsetWidth;
   host.classList.add('active');
   if(activeTab==='bossbuff') buildBossRows();
   else if(activeTab==='keep'){ buildKeepRows(); buildPassiveRows(); buildBuffValueRows(); }
+  else if(activeTab==='assign') paintAssignLists();
   else buildUnits();
 }
 
-function render(){ buildTabs(); buildPresetBar(); buildPane(); }
+/* 重建整个 pane 会把内部滚动条（.brow-scroll）和页面滚动条一起打回顶部：
+   重建前先记位置，重建后（含动画帧后）贴回去 */
+function scrollSnapshot(){
+  const map = { win: 0, lists: {} };
+  try{
+    const w = document.scrollingElement || document.documentElement;
+    map.win = (w && w.scrollTop) || window.scrollY || 0;
+  }catch(e){}
+  Array.prototype.slice.call(document.querySelectorAll('#pane .brow-scroll')).forEach((el,i)=>{
+    const key = el.id || ('i'+i);
+    map.lists[key] = el.scrollTop || 0;
+  });
+  return map;
+}
+function scrollRestore(map){
+  if(!map) return;
+  const doIt = ()=>{
+    try{
+      if(map.win){
+        const w = document.scrollingElement || document.documentElement;
+        if(w) w.scrollTop = map.win;
+        window.scrollTo(0, map.win);
+      }
+    }catch(e){}
+    Array.prototype.slice.call(document.querySelectorAll('#pane .brow-scroll')).forEach((el,i)=>{
+      const key = el.id || ('i'+i);
+      const v = map.lists[key];
+      if(v) el.scrollTop = v;
+    });
+  };
+  requestAnimationFrame(()=>{ doIt(); requestAnimationFrame(doIt); });
+  setTimeout(doIt, 300);
+}
+
+/* 用户正在动手（有未保存改动 / 正在输入 / 选人面板开着）时，别去重建 DOM 抢人 */
+function userBusy(){
+  if(dirty) return true;
+  const pn = document.getElementById('presetName');
+  if(pn && (pn.value||'').trim()) return true;
+  if(document.querySelector('.ppick.open')) return true;
+  const ae = document.activeElement;
+  if(ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)){
+    if(ae.closest && ae.closest('#pane')) return true;
+  }
+  return false;
+}
+
+function render(keepScroll){
+  const snap = keepScroll ? scrollSnapshot() : null;
+  buildTabs(); buildPresetBar(); buildPane();
+  if(snap) scrollRestore(snap);
+}
+
+/* ── 被动 / Buff 指派：全量目录 → 指定人格 ─────────────── */
+
+let catalog = null;        // {passives:[{id,name,desc,src,per,foe,abn}], buffs:[{kw,name}]}
+let catalogNote = '';
+let catalogBusy = false;
+let catalogErr = '';
+let catalogPassiveIdx = null;  // id → 目录里的被动条目（含人格 / BOSS 来源）
+let catalogOwnerReady = false; // 这一次目录里到底带没带来源字段
+let ownerAutoTry = false;      // 「我方被动」页懒加载归属只尝试一次，免得死循环
+let asgTarget = '';        // 顶部「指派给」选中的人格
+let asgQuery = '';
+let asgOnlyOn = false;
+let asgLimitP = 120;
+let asgLimitB = 120;
+/* buff 池按「我方人格身上出现过 / 只在敌方出现过 / 还没遇到」三段分开，默认只看人格那一档 */
+let asgSide = 'me';
+/* 被动池按来源文件同样分三段：人格 / 敌方杂兵 / 异想体·BOSS，默认只看人格那一档 */
+let asgPassiveSide = 'me';
+
+async function loadCatalog(force){
+  if(catalogBusy) return false;
+  catalogBusy = true;
+  catalogErr = '';
+  try{
+    const r = await fetch('/api/catalog' + (force ? '?refresh=1' : ''), {cache:'no-store'});
+    let j = null;
+    try { j = await r.json(); } catch(e) { j = null; }
+    if(r.ok && j && j.ok){
+      catalog = {passives: j.passives || [], buffs: j.buffs || []};
+      catalogNote = j.note || '';
+      catalogPassiveIdx = {};
+      catalogOwnerReady = false;
+      catalog.passives.forEach(p=>{
+        const k = String(p.id);
+        catalogPassiveIdx[k] = p;
+        if(p.per || p.foe || p.abn) catalogOwnerReady = true;
+      });
+      return true;
+    }
+    if(r.status === 404) catalogErr = '插件还没带这个接口（重启一次私服加载新插件就好）';
+    else catalogErr = (j && j.error) || ('HTTP ' + r.status);
+  }catch(e){
+    catalogErr = e.message;
+    setConn(false);
+  }finally{
+    catalogBusy = false;
+  }
+  return false;
+}
+
+function asgFindPassive(id){
+  const key = String(id==null?'':id).trim();
+  return (cfg.passive||[]).filter(x=>String(x.id==null?'':x.id).trim()===key)[0];
+}
+function asgFindKeep(kw){
+  const key = String(kw==null?'':kw).trim();
+  return (cfg.keep||[]).filter(x=>String(x.kw==null?'':x.kw).trim()===key)[0];
+}
+function asgEnsureKeepFrom(item){
+  let c = asgFindKeep(item.kw);
+  if(!c){
+    c = {kw:item.kw, name:(item.cn || item.en || ''), stack:6, persons:''};
+    cfg.keep.push(c);
+  }
+  return c;
+}
+
+/* 被动按来源文件分段：人格那边是 Passives / Passives_Ego / Passives_Assist 之类，
+   敌方杂兵是 Passives_Enemy*，异想体 & BOSS 是 Passives_Abnormality* 和 BossRaid */
+function asgPassiveSideOf(src){
+  const s = String(src||'');
+  if(/^Passives[_-]Enemy/i.test(s)) return 'foe';
+  if(/^Passives[_-]Abnormality/i.test(s)) return 'abn';
+  if(/BossRaid/i.test(s)) return 'abn';
+  return 'me';
+}
+
+/* ── 被动来源：这条被动到底是哪个人格 / 哪个 BOSS 带的 ───────── */
+const OWNER_COLOR = {me:'#2e8b57', abn:'#c8860d', foe:'#c0392b'};
+/* 目录里有来源字段就用目录的，没有就退回「本场采集到的人格名」 */
+function ownerOfPassive(id, fallbackOwners){
+  const k = String(id==null?'':id).trim();
+  const p = catalogPassiveIdx ? catalogPassiveIdx[k] : null;
+  const o = {per:'', abn:'', foe:''};
+  if(p){ o.per = p.per || ''; o.abn = p.abn || ''; o.foe = p.foe || ''; }
+  if(!o.per && fallbackOwners && fallbackOwners.length) o.per = fallbackOwners.join('、');
+  return o;
+}
+/* 「来自人格：xx / 来自BOSS：xx」这一组小标签，一条来源都没有就返回 null */
+function ownerBoxOf(o, fontPx){
+  const defs = [['me','人格',o && o.per],['abn','BOSS',o && o.abn],['foe','敌方',o && o.foe]];
+  if(!defs.some(d=>d[2])) return null;
+  const box = document.createElement('div');
+  box.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;';
+  defs.forEach(d=>{
+    if(!d[2]) return;
+    const c = OWNER_COLOR[d[0]];
+    const chip = document.createElement('span');
+    chip.className = 'owner-chip ' + d[0];
+    chip.style.cssText = 'font-size:' + (fontPx || 10.5) + 'px;line-height:1.55;padding:1px 6px;border-radius:999px;border:1px solid ' + c + '44;background:' + c + '12;color:' + c + ';white-space:normal;max-width:100%;';
+    chip.textContent = '来自' + d[1] + '：' + d[2];
+    chip.title = d[1] + '「' + d[2] + '」自带这条被动';
+    box.appendChild(chip);
+  });
+  return box;
+}
+
+/* 全量被动：游戏 Lang 的清单打底，本场采集到的补名字、补清单里没有的 */
+function asgPassiveItems(){
+  const out = [], have = {}, got = {};
+  (seen.passives||[]).forEach(p=>{
+    const id = String(p.id==null?'':p.id).trim();
+    if(id) got[id] = p;
+  });
+  (catalog ? catalog.passives : []).forEach(p=>{
+    const id = String(p.id);
+    if(have[id]) return;
+    have[id] = 1;
+    const g = got[id];
+    const per = p.per || '', abn = p.abn || '', foe = p.foe || '';
+    /* 有归属信息就按归属分档，比按 Lang 文件名猜准：很多敌方被动其实和人格共用一份文件 */
+    const side = abn ? 'abn' : (per ? 'me' : (foe ? 'foe' : asgPassiveSideOf(p.src)));
+    out.push({id:id, name:(p.name || (g && g.name) || ('被动 ' + id)), desc:p.desc || '', src:p.src || '', per:per, abn:abn, foe:foe, side:side});
+  });
+  (seen.passives||[]).forEach(p=>{
+    const id = String(p.id==null?'':p.id).trim();
+    if(!id || have[id]) return;
+    have[id] = 1;
+    const own = (p.owners||[]).join('、');
+    out.push({id:id, name:p.name || ('被动 ' + id), desc:p.desc || '', src:'本场采集', per:own, abn:'', foe:'', side:'me'});
+  });
+  return out;
+}
+
+/* 全部 buff：关键字枚举全量打底，本场采到的补中文名 */
+function asgBuffItems(){
+  const out = [], have = {}, mine = {};
+  /* 先按采集结果把我方 / 敌方两摊分开：side=0 是我方身上出现的，side=1 是敌方身上出现的 */
+  const mineKw = {}, foeKw = {};
+  (seen.buffValues||[]).forEach(b=>{
+    const kw = String(b.kw==null?'':b.kw).trim();
+    if(!kw) return;
+    if(b.side) foeKw[kw] = 1; else mineKw[kw] = 1;
+  });
+  const sideOf = kw => mineKw[kw] ? 'me' : (foeKw[kw] ? 'foe' : 'new');
+  (seen.buffValues||[]).forEach(b=>{
+    if(b.side) return;
+    const kw = String(b.kw==null?'':b.kw).trim();
+    if(kw && !mine[kw]) mine[kw] = b;
+  });
+  (catalog ? catalog.buffs : []).forEach(b=>{
+    const kw = String(b.kw);
+    if(have[kw]) return;
+    have[kw] = 1;
+    const m = mine[kw];
+    /* 名字一律走 bvBuffLabel：Lang 总表 → 采集到的中文名 → 后端 cn → 英文枚举名 */
+    const nm = bvBuffLabel({kw:kw, enum:b.name, name:(m && m.name) || '', cn:b.cn || ''});
+    out.push({kw:kw, cn:nm, en:(b.name || (m && m.enum) || ''), side:sideOf(kw)});
+  });
+  (seen.buffValues||[]).forEach(b=>{
+    if(b.side) return;
+    const kw = String(b.kw==null?'':b.kw).trim();
+    if(!kw || have[kw]) return;
+    have[kw] = 1;
+    out.push({kw:kw, cn:bvBuffLabel(b), en:(b.enum || ''), side:sideOf(kw)});
+  });
+  return out;
+}
+
+/* 分段栏：三段各自带计数，挂上的条目也算在内，一眼看清哪一摊有多少条 */
+function paintAsgSideBar(allItems){
+  const host = document.getElementById('asgSideBar');
+  if(!host) return;
+  const all = allItems || asgBuffItems();
+  const n = {me:0, foe:0, new:0, all:all.length};
+  all.forEach(it=>{ n[it.side] = (n[it.side]||0) + 1; });
+  const defs = [
+    ['me', '我方人格 buff', 'green', '本场战斗里我方人格身上真的出现过，勾上才有意义'],
+    ['foe', '敌方 buff', 'red', '只在敌方单位身上出现过（我方施加到敌人身上的那种），给我们的人挂多半没用'],
+    ['new', '还没遇到', 'amber', '全量枚举里本场没出现过的一堆，多数是敌方 / BOSS 专用，用搜索框点名找更省事'],
+    ['all', '全部', '', '三段合一，回到原来那张长表']
+  ];
+  host.innerHTML = '';
+  defs.forEach(([k, label, accent, title])=>{
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'pill asg-side-pill' + (asgSide===k ? ' on' : '') + (accent ? ' ' + accent : '');
+    b.textContent = label + ' ' + (n[k]||0);
+    b.title = title;
+    b.addEventListener('click', ()=>{
+      if(asgSide === k) return;
+      asgSide = k; asgLimitB = 120;
+      paintAsgSideBar(); paintAssignLists();
+    });
+    host.appendChild(b);
+  });
+  const hint = document.getElementById('asgSideHint');
+  if(hint){
+    hint.textContent = defs.filter(d=>d[0]===asgSide).map(d=>d[3])[0] || '';
+  }
+}
+
+/* 被动分段栏：三段各自带计数，挂上的条目也算在内 */
+function paintAsgPassiveSideBar(allItems){
+  const host = document.getElementById('asgPassiveSideBar');
+  if(!host) return;
+  const all = allItems || asgPassiveItems();
+  const n = {me:0, foe:0, abn:0, all:all.length};
+  all.forEach(it=>{ n[it.side] = (n[it.side]||0) + 1; });
+  const defs = [
+    ['me', '我方人格被动', 'green', '人格 / EGO / 支援那几份文件里的被动，挂到我们身上能生效的基本都在这一段'],
+    ['foe', '敌方杂兵被动', 'red', 'Passives_Enemy 系列，普通敌人专用的，挂给我们的人多半没意义'],
+    ['abn', '异想体 / BOSS 被动', 'amber', 'Passives_Abnormality 系列和 BOSS 突袭被动，部位类、机制类都在这里，效果往往只能生效一半'],
+    ['all', '全部', '', '三段合一，回到原来那张长表']
+  ];
+  host.innerHTML = '';
+  defs.forEach(([k, label, accent, title])=>{
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'pill asg-side-pill' + (asgPassiveSide===k ? ' on' : '') + (accent ? ' ' + accent : '');
+    b.textContent = label + ' ' + (n[k]||0);
+    b.title = title;
+    b.addEventListener('click', ()=>{
+      if(asgPassiveSide === k) return;
+      asgPassiveSide = k; asgLimitP = 120;
+      paintAsgPassiveSideBar(); paintAssignLists();
+    });
+    host.appendChild(b);
+  });
+  const hint = document.getElementById('asgPassiveSideHint');
+  if(hint){
+    hint.textContent = defs.filter(d=>d[0]===asgPassiveSide).map(d=>d[3])[0] || '';
+  }
+}
+
+function asgMatch(ql, parts){
+  if(!ql) return true;
+  for(let i=0;i<parts.length;i++){
+    const v = parts[i];
+    if(v && String(v).toLowerCase().indexOf(ql)>=0) return true;
+  }
+  return false;
+}
+
+/* 行内人格单元：先只显示 chip，点「选人」才挂完整的选人面板 */
+function asgPersonCell(getC){
+  const cell = document.createElement('div');
+  cell.className = 'asg-pcell';
+
+  function paint(){
+    cell.innerHTML = '';
+    const c = getC();
+    if(!c){
+      const e = document.createElement('span');
+      e.className = 'ppick-empty';
+      e.textContent = '未挂上';
+      cell.appendChild(e);
+      return;
+    }
+    const ps = splitPersons(c.persons);
+    if(ps.length===0){
+      const e = document.createElement('span');
+      e.className = 'ppick-empty';
+      e.textContent = '全局白名单';
+      cell.appendChild(e);
+    }else{
+      ps.forEach(n=>{
+        const uu = findUnitByName(n);
+        if(uu){
+          cell.appendChild(avatarTile(uu, {small:true, name:n, title:n}));
+          return;
+        }
+        const s = document.createElement('span');
+        s.className = 'pchip';
+        s.textContent = n;
+        s.title = n;
+        cell.appendChild(s);
+      });
+    }
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn-mini';
+    b.textContent = '选人';
+    b.title = '只给这一条指定人格；留空 = 受「强化配置」里的我方出战人格白名单约束';
+    b.addEventListener('click', ev=>{
+      ev.stopPropagation();
+      cell.innerHTML = '';
+      const picker = personPicker(c, ()=>{ paint(); });
+      cell.appendChild(picker);
+      const exp = picker.children[1];
+      if(exp && exp.click) exp.click();
+    });
+    cell.appendChild(b);
+  }
+
+  cell._paint = paint;
+  paint();
+  return cell;
+}
+
+/* 被动依赖自动补齐的「体检」：把描述里 [英文关键字] 抓出来，判断这条被动挂上去能不能真跑
+   - 有依赖：后端挂被动时会把这些 buff 补到单位身上（passive.deps）
+   - 本体与部位：我方没有部位系统，这类效果一般只生效一部分
+   - 依赖专属技能：光挂被动不会自己放技能，只能算半残
+   这里的过滤规则必须和后端 PassiveDeps 保持一致，否则体检说补 5 个、实际只补 2 个 */
+const DEP_DOT_NAMES = ['Combustion','Laceration','Vibration','Burst','Sinking','SuperCoin','UnbreakableCoin'];
+/* 语境体检：按「子句 + 角色」定性，和后端 PassiveDeps.RoleOf 一一对应
+   0=不补(转化目标/修饰词/赔付) 1=燃料(消耗·使用·失去) 2=前置(带有·层数为)
+   3=无条件产出(登场/战斗开始时获得) 4=条件产出(拼点·命中·受击·回合结束·若…时) 5=只是提及 */
+const DEP_OUT_WORDS  = ['获得','施加','增加','恢复','赋予','提升','减少'];
+const DEP_FUEL_WORDS = ['消耗','使用','失去'];
+const DEP_PRE_WORDS  = ['带有','拥有','层数为','层数不低于','层数不高于','处于','累计','存在'];
+const DEP_FREE_TRIM  = ['首次登场时','登场时','战斗开始时'];
+function depHasAny(s, arr){ for(let i=0;i<arr.length;i++){ if(s.indexOf(arr[i]) >= 0) return true; } return false; }
+function depFreeGainHead(head){
+  let h = String(head || '');
+  for(let i=0;i<DEP_FREE_TRIM.length;i++) h = h.split(DEP_FREE_TRIM[i]).join('');
+  return h.indexOf('若') < 0 && h.indexOf('当') < 0 && h.indexOf('时') < 0
+      && h.indexOf('如果') < 0 && h.indexOf('每有') < 0;
+}
+function depRole(clause, idx, len){
+  const before = clause.slice(Math.max(0, idx - 14), idx);
+  const after  = clause.slice(idx + len, idx + len + 10);
+  if(before.indexOf('转化为') >= 0 || before.indexOf('转换为') >= 0 || before.indexOf('转变') >= 0) return 0;
+  if(after.indexOf('攻击') === 0 || after.indexOf('伤害') === 0 || after.indexOf('属性') === 0) return 0;
+  if(before.indexOf('阵亡') >= 0 || before.indexOf('陷入混乱') >= 0 || before.indexOf('解除待命') >= 0) return 0;
+  if(depHasAny(before, DEP_FUEL_WORDS)) return 1;
+  if(depHasAny(before, DEP_OUT_WORDS)) return depFreeGainHead(clause.slice(0, idx)) ? 3 : 4;
+  if(depHasAny(before, DEP_PRE_WORDS)) return 2;
+  return 5;
+}
+/* 描述写「获得 N 层[X]」就按 N 补，没写就返回 0（走后端配置层数） */
+function depGainStack(s, name){
+  const safe = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = new RegExp('获得\\s*(\\d{1,3})\\s*层\\s*\\[' + safe + '\\]').exec(s);
+  if(m){ const v = parseInt(m[1], 10); if(v > 0) return Math.min(v, 30); }
+  return 0;
+}
+function depExplicitZero(s, name){
+  const safe = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp('获得\\s*0\\s*层\\s*\\[' + safe + '\\]').test(s);
+}
+function asgDepInfo(desc){
+  const s = String(desc || '');
+  const byName = new Map();
+  const clauses = s.split(/[\r\n\/]+/);
+  for(let ci=0; ci<clauses.length; ci++){
+    const cl = clauses[ci];
+    if(!cl) continue;
+    const re = /\[([A-Za-z][A-Za-z0-9_]{1,40})\]/g;
+    let m;
+    while((m = re.exec(cl))){
+      const n = m[1];
+      if(DEP_DOT_NAMES.some(d=>d.toLowerCase() === n.toLowerCase())) continue;
+      const role = depRole(cl, m.index, m[0].length);
+      if(role === 0) continue;
+      let e = byName.get(n);
+      if(!e){ e = {n:n, roles:new Set(), stack: depGainStack(s, n)}; byName.set(n, e); }
+      e.roles.add(role);
+    }
+  }
+  const kws = [];
+  let condOnly = 0;
+  byName.forEach(e=>{
+    const r = e.roles;
+    if(!(r.has(1) || r.has(2) || r.has(3))){ if(r.has(4)) condOnly++; return; }
+    if(depExplicitZero(s, e.n)) return;
+    if(kws.length < 8) kws.push(e);
+  });
+
+  const hasPart = s.indexOf('部位') >= 0;
+  const needSkill = /使用技能|专属技能|技能「/.test(s);
+  const tags = [];
+  const depOn = (cfg.passiveDeps !== false);
+  if(kws.length){
+    const show = kws.slice(0,4).map(k=>k.n + (k.stack > 1 ? '×' + k.stack : '')).join('、');
+    /* 和后端 Dep.Once 一致：描述写了「获得 N 层」的只在登场时给一次，每回合不再回满 */
+    const onceList = kws.filter(k=>k.stack > 0);
+    const onceN = onceList.length;
+    let tail;
+    if(!depOn) tail = '（补齐已关，需手动加）';
+    else if(onceN === kws.length) tail = '（登场一次性给满 ' + onceList[0].stack + ' 层，之后不再回补）';
+    else if(onceN > 0) tail = '（' + onceN + ' 个一次性给满，其余每回合维持）';
+    else tail = '（每回合维持）';
+    tags.push({
+      t: '补依赖 ' + kws.length + ' 个：' + show + (kws.length > 4 ? ' 等' : '') + tail,
+      c: depOn ? '#2f7d4f' : '#b7791f'
+    });
+  }
+  if(condOnly) tags.push({t:'条件触发 ' + condOnly + ' 个：写「拼点 / 命中 / 受击 / 回合结束 / 若…时」才给，不预补', c:'#5a6b7d'});
+  if(hasPart) tags.push({t:'本体+部位类：我方没有部位，效果可能只生效一半', c:'#b7791f'});
+  if(needSkill) tags.push({t:'依赖专属技能：光挂被动不会自己放技能', c:'#b7791f'});
+  if(!kws.length && !condOnly && !hasPart && !needSkill) tags.push({t:'无额外依赖，挂上即生效', c:'#5a6b7d'});
+  return tags;
+}
+
+function asgPassiveRow(it){
+  const row = document.createElement('div');
+  const cur = asgFindPassive(it.id);
+  const on = !!(cur && cur.on);
+  row.className = 'brow' + (on ? ' set' : '');
+  row.style.gridTemplateColumns = '26px minmax(0,1fr) minmax(160px, 240px)';
+  row.style.alignItems = 'center';
+
+  const chk = document.createElement('input');
+  chk.type = 'checkbox';
+  chk.className = 'asg-chk';
+  chk.checked = on;
+  chk.title = '勾上 = 给这条被动开 passive.' + it.id + '=1';
+  row.appendChild(chk);
+
+  const nm = document.createElement('div');
+  nm.className = 'bname';
+  nm.innerHTML = '<div class="t">' + esc(it.name) + '</div><div class="s">#' + esc(it.id)
+    + (it.src ? (' · ' + esc(it.src)) : '') + '</div>';
+  if(it.desc) nm.title = it.desc;
+  /* 效果说明：默认收起，展开状态按 ID 记，重建列表不会回缩 */
+  if(it.desc){
+    const dbtn = document.createElement('div');
+    dbtn.className = 's';
+    dbtn.style.cssText = 'font-size:11px;color:#2d7bc2;cursor:pointer;user-select:none;white-space:normal;overflow:visible;text-overflow:clip;margin-top:3px;';
+    const dbox = document.createElement('div');
+    dbox.style.cssText = 'font-size:11px;line-height:1.65;white-space:pre-wrap;padding:7px 9px;border-radius:6px;background:rgba(45,123,194,0.07);color:#3d4a5c;margin-top:4px;';
+    dbox.textContent = String(it.desc);
+    const _syncDesc = ()=>{
+      const _on = !!asgDescOpen[it.id];
+      dbtn.textContent = _on ? '▴ 收起效果说明' : '▾ 效果说明：这条被动到底干什么';
+      dbox.style.display = _on ? 'block' : 'none';
+    };
+    dbtn.addEventListener('click', ()=>{ asgDescOpen[it.id] = !asgDescOpen[it.id]; _syncDesc(); });
+    _syncDesc();
+    nm.appendChild(dbtn);
+    nm.appendChild(dbox);
+  }
+
+  /* 依赖体检标签：这条被动挂上去到底能不能跑，一眼能看出来 */
+  const depTags = asgDepInfo(it.desc);
+  if(depTags.length){
+    const depBox = document.createElement('div');
+    depBox.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;';
+    depTags.forEach(t=>{
+      const chip = document.createElement('span');
+      chip.style.cssText = 'font-size:10.5px;line-height:1.55;padding:1px 6px;border-radius:999px;border:1px solid ' + t.c + '44;background:' + t.c + '12;color:' + t.c + ';white-space:normal;max-width:100%;';
+      chip.textContent = t.t;
+      depBox.appendChild(chip);
+    });
+    nm.appendChild(depBox);
+  }
+
+  /* 来源：这条被动到底是谁带的（哪个人格 / 哪个 BOSS），标在条目最底下 */
+  const ownBox = ownerBoxOf({per:it.per, abn:it.abn, foe:it.foe});
+  if(ownBox) nm.appendChild(ownBox);
+
+  row.appendChild(nm);
+
+  const pcell = asgPersonCell(()=>asgFindPassive(it.id));
+  row.appendChild(pcell);
+
+  chk.addEventListener('change', ()=>{
+    const c = ensurePassive(it.id);
+    c.on = chk.checked;
+    if(chk.checked){
+      if(!c.name) c.name = it.name;
+      if(asgTarget && splitPersons(c.persons).length===0) c.persons = asgTarget;
+    }
+    row.classList.toggle('set', chk.checked);
+    if(pcell._paint) pcell._paint();
+    markDirty(); refreshBadges(); asgStatRefresh();
+  });
+  return row;
+}
+
+function asgBuffRow(it){
+  const row = document.createElement('div');
+  const cur = asgFindKeep(it.kw);
+  const on = !!(cur && (cur.stack||0) > 0);
+  row.className = 'brow' + (on ? ' set' : '');
+  row.style.gridTemplateColumns = '26px minmax(0,1fr) 64px minmax(160px, 240px)';
+  row.style.alignItems = 'center';
+
+  const chk = document.createElement('input');
+  chk.type = 'checkbox';
+  chk.className = 'asg-chk';
+  chk.checked = on;
+  chk.title = '勾上 = 让这个 buff 每回合给我方常驻（keep.' + it.kw + '）';
+  row.appendChild(chk);
+
+  const nm = document.createElement('div');
+  nm.className = 'bname';
+  const title = it.cn || it.en || ('关键字 ' + it.kw);
+  const bits = [];
+  if(it.cn && it.en) bits.push(it.en);
+  const sideTag = it.side === 'me' ? '<span class="asg-side-tag me">人格</span>'
+    : (it.side === 'foe' ? '<span class="asg-side-tag foe">敌方</span>'
+    : '<span class="asg-side-tag new">未遇到</span>');
+  nm.innerHTML = '<div class="t">' + esc(title) + sideTag + '</div><div class="s">#' + esc(it.kw)
+    + (bits.length ? (' · ' + esc(bits.join(' '))) : '') + '</div>';
+  row.appendChild(nm);
+
+  const inp = document.createElement('input');
+  inp.className = 'num-input';
+  inp.type = 'text';
+  inp.inputMode = 'numeric';
+  inp.placeholder = '层数';
+  inp.value = on ? String(cur.stack) : '';
+  inp.disabled = !on;
+  inp.title = '每回合维持的层数 1-999';
+  inp.addEventListener('input', ()=>{
+    const raw = inp.value.trim();
+    let n = parseInt(raw, 10);
+    if(isNaN(n) || n < 1) n = 0;
+    else if(n > 999) n = 999;
+    const c = asgEnsureKeepFrom(it);
+    c.stack = n;
+    if(n > 0 && String(n) !== raw) inp.value = String(n);
+    if(n === 0){ chk.checked = false; inp.disabled = true; inp.value = ''; }
+    row.classList.toggle('set', n > 0);
+    if(pcell._paint) pcell._paint();
+    markDirty(); refreshBadges(); asgStatRefresh();
+  });
+  row.appendChild(inp);
+
+  const pcell = asgPersonCell(()=>asgFindKeep(it.kw));
+  row.appendChild(pcell);
+
+  chk.addEventListener('change', ()=>{
+    if(chk.checked){
+      const c = asgEnsureKeepFrom(it);
+      if((c.stack||0) < 1) c.stack = 6;
+      if(asgTarget && splitPersons(c.persons).length===0) c.persons = asgTarget;
+      inp.disabled = false;
+      inp.value = String(c.stack);
+    }else{
+      const c = asgFindKeep(it.kw);
+      if(c) c.stack = 0;
+      inp.disabled = true;
+      inp.value = '';
+    }
+    row.classList.toggle('set', chk.checked);
+    if(pcell._paint) pcell._paint();
+    markDirty(); refreshBadges(); asgStatRefresh();
+  });
+  return row;
+}
+
+function asgStatRefresh(){
+  const pAll = asgPassiveItems();
+  const pOn = pAll.filter(it=>{ const c = asgFindPassive(it.id); return !!(c && c.on); }).length;
+  const bAll = asgBuffItems();
+  const bOn = bAll.filter(it=>{ const c = asgFindKeep(it.kw); return !!(c && (c.stack||0) > 0); }).length;
+  const ps = document.getElementById('asgPStat');
+  if(ps) ps.textContent = '已挂上 ' + pOn + ' / 共 ' + pAll.length;
+  const bs = document.getElementById('asgBStat');
+  if(bs) bs.textContent = '已常驻 ' + bOn + ' / 共 ' + bAll.length;
+}
+
+function paintAssignLists(){
+  const pHost = document.getElementById('asgPassiveRows');
+  const bHost = document.getElementById('asgBuffRows');
+  if(!pHost || !bHost) return;
+
+  if(!catalog){
+    if(catalogBusy){
+      pHost.innerHTML = '<div class="emptybox">正在读游戏里的被动 / buff 清单…</div>';
+      bHost.innerHTML = '';
+      return;
+    }
+    if(!catalogErr){
+      pHost.innerHTML = '<div class="emptybox">正在读游戏里的被动 / buff 清单…</div>';
+      bHost.innerHTML = '';
+      loadCatalog(false).then(()=>paintAssignLists());
+      return;
+    }
+    /* 目录读不到：降级成「只列本场采集到的」，别把整页堵死 */
+  }
+
+  const bn = document.getElementById('asgBanner');
+  if(bn){
+    if(!catalog && catalogErr){
+      bn.style.display = '';
+      bn.innerHTML = '读不到全量清单（' + esc(catalogErr) + '）：现在只列本场战斗采集到的被动 / buff。要看全量得让插件重新加载一次，再点右上角「重读目录」。';
+    }else{
+      bn.style.display = 'none';
+    }
+  }
+
+  const ql = asgQuery.trim().toLowerCase();
+
+  /* 被动：先按来源分段（我方人格 / 敌方杂兵 / 异想体·BOSS），搜索时跨段全库找 */
+  const pAll = asgPassiveItems();
+  paintAsgPassiveSideBar(pAll);
+  const pList = pAll.filter(it=>{
+    if(!ql && asgPassiveSide !== 'all' && it.side !== asgPassiveSide) return false;
+    const c = asgFindPassive(it.id);
+    if(asgOnlyOn && !(c && c.on)) return false;
+    return asgMatch(ql, [it.id, it.name, it.desc, it.src]);
+  });
+  pHost.innerHTML = '';
+  if(pList.length === 0){
+    if(!ql && !asgOnlyOn && asgPassiveSide !== 'all'){
+      pHost.innerHTML = '<div class="emptybox">这一段没有条目。点「全部」或者别的段翻一翻，也可以直接搜名字 / ID。</div>';
+    }else{
+      pHost.innerHTML = '<div class="emptybox">没命中。换个词，或者把搜索框清掉。</div>';
+    }
+  }else{
+    const frag = document.createDocumentFragment();
+    pList.slice(0, asgLimitP).forEach(it=>frag.appendChild(asgPassiveRow(it)));
+    pHost.appendChild(frag);
+  }
+
+  /* buff：先按来源分段（我方人格 / 敌方 / 还没遇到），再走搜索和「只看已挂上」 */
+  const bAll = asgBuffItems();
+  paintAsgSideBar(bAll);
+  const bList = bAll.filter(it=>{
+    if(asgSide !== 'all' && it.side !== asgSide) return false;
+    const c = asgFindKeep(it.kw);
+    if(asgOnlyOn && !(c && (c.stack||0) > 0)) return false;
+    return asgMatch(ql, [it.kw, it.cn, it.en]);
+  });
+  bHost.innerHTML = '';
+  if(bList.length === 0){
+    const e = document.createElement('div');
+    e.className = 'emptybox';
+    if(asgSide === 'me' && !asgOnlyOn && !ql){
+      e.textContent = '本场还没采到我方人格身上的 buff。进战斗过一回合再回来看，或者点「全部 / 敌方」翻别的区。';
+    }else if(asgSide === 'foe' && !ql){
+      e.textContent = '本场没采到只在敌方身上出现的 buff。';
+    }else{
+      e.textContent = '没命中。换个词，或者把搜索框清掉。';
+    }
+    bHost.appendChild(e);
+  }else{
+    const frag = document.createDocumentFragment();
+    bList.slice(0, asgLimitB).forEach(it=>frag.appendChild(asgBuffRow(it)));
+    bHost.appendChild(frag);
+  }
+
+  const pMore = document.getElementById('asgPassiveMore');
+  if(pMore){
+    pMore.innerHTML = '';
+    const left = pList.length - asgLimitP;
+    if(left > 0){
+      const b = document.createElement('button');
+      b.className = 'btn-mini';
+      b.textContent = '再显示 ' + Math.min(200, left) + ' 条（还有 ' + left + '）';
+      b.addEventListener('click', ()=>{ asgLimitP += 200; paintAssignLists(); });
+      pMore.appendChild(b);
+    }
+  }
+  const bMore = document.getElementById('asgBuffMore');
+  if(bMore){
+    bMore.innerHTML = '';
+    const left = bList.length - asgLimitB;
+    if(left > 0){
+      const b = document.createElement('button');
+      b.className = 'btn-mini';
+      b.textContent = '再显示 ' + Math.min(200, left) + ' 条（还有 ' + left + '）';
+      b.addEventListener('click', ()=>{ asgLimitB += 200; paintAssignLists(); });
+      bMore.appendChild(b);
+    }
+  }
+
+  asgStatRefresh();
+}
+
+function assignPane(){
+  const wrap = document.createElement('div');
+  wrap.style.display = 'flex'; wrap.style.flexDirection = 'column'; wrap.style.gap = '12px';
+
+  /* 顶部：说明 + 搜索 + 筛选 + 指派给 */
+  const top = document.createElement('div');
+  top.className = 'glass-panel';
+
+  const acts = document.createElement('div');
+  acts.className = 'asg-row-actions';
+  const refreshBtn = document.createElement('button');
+  refreshBtn.className = 'btn';
+  refreshBtn.textContent = '重读目录';
+  refreshBtn.title = '重新读一遍游戏 Lang 里的被动清单和全部 buff 关键字';
+  refreshBtn.addEventListener('click', async ()=>{
+    refreshBtn.disabled = true;
+    refreshBtn.textContent = '读取中…';
+    const ok = await loadCatalog(true);
+    refreshBtn.disabled = false;
+    refreshBtn.textContent = '重读目录';
+    paintAssignLists();
+    if(ok) toast('目录已重读：被动 ' + catalog.passives.length + ' 条，buff 关键字 ' + catalog.buffs.length + ' 个');
+    else toast('重读失败：' + (catalogErr || '原因不明'), true);
+  });
+  acts.appendChild(refreshBtn);
+
+  /* 依赖补齐开关（和「我方被动」区那个是同一个配置项，两边都能切） */
+  const aDeps = document.createElement('button');
+  aDeps.className = 'pill mini' + (cfg.passiveDeps === false ? '' : ' on');
+  aDeps.textContent = cfg.passiveDeps === false ? '补依赖：关' : '补依赖：开';
+  aDeps.title = '勾上的被动，描述里 [关键字] 提到的 buff 会自动补到挂着它的单位身上（dot 类不补）。关掉后只能自己手动往 buff 列表加';
+  aDeps.addEventListener('click', ()=>{
+    cfg.passiveDeps = (cfg.passiveDeps === false);
+    markDirty(); refreshBadges(); paintAssignLists();
+    toast(cfg.passiveDeps ? '被动依赖自动补齐：开（记得「保存并应用」）' : '被动依赖自动补齐：关（记得「保存并应用」）');
+  });
+  acts.appendChild(aDeps);
+
+  const aStack = document.createElement('button');
+  aStack.className = 'pill mini';
+  aStack.textContent = '补到 ' + (cfg.passiveDepsStack || 1) + ' 层';
+  aStack.title = '依赖 buff 补到几层（passive.deps.stack），1 层一般就够触发被动判断了，点一下在 1~5 层之间切';
+  aStack.addEventListener('click', ()=>{
+    const order = [1,2,3,5,10];
+    const cur = cfg.passiveDepsStack || 1;
+    let idx = order.indexOf(cur);
+    cfg.passiveDepsStack = order[(idx < 0 ? 0 : idx + 1) % order.length];
+    markDirty(); refreshBadges(); paintAssignLists();
+    toast('依赖 buff 补到 ' + cfg.passiveDepsStack + ' 层，记得「保存并应用」');
+  });
+  acts.appendChild(aStack);
+
+  top.appendChild(headEl('被动 / Buff 指派',
+    '全部被动和全部 buff 都在这：勾上就写进配置，右侧「选人」单独指定人格，留空走全局白名单。'
+    + '每条被动下面带「依赖体检」标签：写「补依赖 N 个」的，挂上时会自动把那几个 buff 补到单位身上；写「本体+部位类」和「依赖专属技能」的，属于补不齐的那一档，效果会打折', 'violet', acts));
+
+  /* 依赖自动补齐的常驻说明：直接写死在页面上，免得日后忘了这套机制怎么运作 */
+  const depNote = document.createElement('div');
+  depNote.style.cssText = 'margin:6px 0 8px;padding:8px 10px;border-radius:8px;border:1px solid rgba(45,123,194,0.25);background:rgba(45,123,194,0.06);font-size:11.5px;line-height:1.75;color:#3d4a5c;';
+  depNote.innerHTML = '<b>被动依赖自动补齐怎么算：</b>'
+    + '① 挂被动时读它的描述，把 [<i>EnglishKeyword</i>] 形式的词抓出来（中文方括号里的不算），'
+    + '② 能对上 buff 关键字的就给单位补上，层数按「补到 N 层」走，身上已经够层数的不动，'
+    + '③ dot 类（燃烧 / 出血 / 震颤 / 破裂 / 沉沦）一律不补——补到自己身上是自残不是增益，'
+    + '④ 每回合开始会再扫一遍，缺了补回来。'
+    + '<br>补不齐的两类：含「部位」的被动（我方是单人单位，没有部位系统）、依赖专属技能的被动（挂被动不等于会放技能）。'
+    + '关掉补齐时这些被动照样会挂上，只是没有燃料，等于空转。';
+  top.appendChild(depNote);
+
+  const tools = document.createElement('div');
+  tools.className = 'asg-tools';
+
+  const q = document.createElement('input');
+  q.className = 'txt-input asg-search';
+  q.type = 'text';
+  q.placeholder = '搜名字 / ID / 关键字 / 描述';
+  q.value = asgQuery;
+  q.title = '只管显示，不改配置';
+  q.addEventListener('input', ()=>{
+    asgQuery = q.value;
+    asgLimitP = 120; asgLimitB = 120;
+    paintAssignLists();
+  });
+  tools.appendChild(q);
+
+  const onlyLab = document.createElement('label');
+  onlyLab.className = 'asg-lab';
+  const only = document.createElement('input');
+  only.type = 'checkbox';
+  only.className = 'asg-chk';
+  only.checked = asgOnlyOn;
+  only.addEventListener('change', ()=>{ asgOnlyOn = only.checked; paintAssignLists(); });
+  onlyLab.appendChild(only);
+  onlyLab.appendChild(document.createTextNode(' 只看已挂上'));
+  tools.appendChild(onlyLab);
+
+  const tg = document.createElement('div');
+  tg.className = 'asg-target';
+  tools.appendChild(tg);
+
+  top.appendChild(tools);
+
+  const banner = document.createElement('div');
+  banner.id = 'asgBanner';
+  banner.className = 'asg-banner';
+  banner.style.display = 'none';
+  top.appendChild(banner);
+
+  wrap.appendChild(top);
+
+  /* 被动区 */
+  const pSec = document.createElement('div');
+  pSec.className = 'glass-panel';
+  const pActs = document.createElement('div');
+  pActs.className = 'asg-row-actions';
+  const pStat = document.createElement('span');
+  pStat.className = 'asg-stat';
+  pStat.id = 'asgPStat';
+  pActs.appendChild(pStat);
+  pSec.appendChild(headEl('全部被动', '勾上 = 写入 passive.<ID>=1，回合开始自动挂到人格身上；描述里 [关键字] 依赖的 buff 会自动补齐（标签里写「补依赖」的那几条）。'
+    + '列表按来源分三段：我方人格被动、敌方杂兵被动、异想体 & BOSS 被动，搜索时自动跨段全库找', 'green', pActs));
+
+  /* 被动分段切换：2700 多条混成一张长表没法看，跟 buff 区一样拆开 */
+  const pSideBar = document.createElement('div');
+  pSideBar.id = 'asgPassiveSideBar';
+  pSideBar.className = 'asg-side-bar';
+  pSec.appendChild(pSideBar);
+  const pSideHint = document.createElement('div');
+  pSideHint.id = 'asgPassiveSideHint';
+  pSideHint.className = 'asg-side-hint';
+  pSec.appendChild(pSideHint);
+  paintAsgPassiveSideBar();
+
+  const pHost = document.createElement('div');
+  pHost.id = 'asgPassiveRows';
+  pHost.className = 'brow-scroll';
+  pSec.appendChild(pHost);
+  const pMore = document.createElement('div');
+  pMore.id = 'asgPassiveMore';
+  pMore.className = 'asg-more';
+  pSec.appendChild(pMore);
+  wrap.appendChild(pSec);
+
+  /* buff 区 */
+  const bSec = document.createElement('div');
+  bSec.className = 'glass-panel';
+  const bActs = document.createElement('div');
+  bActs.className = 'asg-row-actions';
+  const bStat = document.createElement('span');
+  bStat.className = 'asg-stat';
+  bStat.id = 'asgBStat';
+  bActs.appendChild(bStat);
+  bSec.appendChild(headEl('全部 buff（我方常驻）', '勾上 = 每回合给我方补到指定层数并锁住；层数可手改。'
+    + '列表按来源分三段：我方人格身上出现过的、只在敌方出现过的、本场还没遇到的（全量枚举里绝大多数是敌方 / BOSS 专用，不需要就别往里翻）', 'green', bActs));
+
+  /* 分段切换：把人格 buff 和敌方 buff 彻底拆开，别混在一张长表里 */
+  const bSideBar = document.createElement('div');
+  bSideBar.id = 'asgSideBar';
+  bSideBar.className = 'asg-side-bar';
+  bSec.appendChild(bSideBar);
+  const bSideHint = document.createElement('div');
+  bSideHint.id = 'asgSideHint';
+  bSideHint.className = 'asg-side-hint';
+  bSec.appendChild(bSideHint);
+  paintAsgSideBar();
+
+  const bHost = document.createElement('div');
+  bHost.id = 'asgBuffRows';
+  bHost.className = 'brow-scroll';
+  bSec.appendChild(bHost);
+  const bMore = document.createElement('div');
+  bMore.id = 'asgBuffMore';
+  bMore.className = 'asg-more';
+  bSec.appendChild(bMore);
+  wrap.appendChild(bSec);
+
+  /* 图例 */
+  const lg = document.createElement('div');
+  lg.className = 'glass-panel legend';
+  lg.innerHTML = '<span><b>勾选</b> 挂上 / 取消；取消后配置行不再写出</span>'
+    + '<span><b>指派给</b> 选一个人格后，之后勾的条目自动带上它</span>'
+    + '<span><b>选人</b> 只改这一条的人格；留空 = 全局白名单</span>'
+    + '<span><b>层数</b> buff 每回合维持的层数</span>'
+    + '<span><b>分段</b> buff 池按「我方人格 / 敌方 / 还没遇到」三档分开显示，默认只看人格那一档</span>'
+    + '<span><b>警告</b> 异想体 / BOSS 专用被动挂到人格身上多半不生效，甚至可能报错，先小范围试</span>';
+  wrap.appendChild(lg);
+
+  /* 指派给 chips */
+  function paintTarget(){
+    tg.innerHTML = '';
+    const lab = document.createElement('span');
+    lab.className = 'asg-lab';
+    lab.textContent = '指派给';
+    tg.appendChild(lab);
+
+    const units = (seen.units || []);
+    if(units.length === 0){
+      const e = document.createElement('span');
+      e.className = 'ppick-empty';
+      e.textContent = '还没记录到人格';
+      tg.appendChild(e);
+    }else{
+      units.forEach(u=>{
+        const nm = String(u.name==null?'':u.name);
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'pill mini' + (asgTarget === nm ? ' on' : '');
+        b.textContent = nm;
+        b.title = asgTarget === nm ? '点一下取消指派目标' : '之后勾上的被动 / buff 自动指定给这个人格';
+        b.addEventListener('click', ()=>{
+          asgTarget = (asgTarget === nm) ? '' : nm;
+          paintTarget();
+          toast(asgTarget ? ('之后勾上的条目会自动指定给 ' + asgTarget) : '已取消指派目标：新勾的条目走全局白名单');
+        });
+        tg.appendChild(b);
+      });
+    }
+
+    const apply = document.createElement('button');
+    apply.type = 'button';
+    apply.className = 'btn-mini';
+    apply.textContent = '套到已挂上的';
+    apply.title = '把「指派给」这个人写到所有已挂上的被动和常驻 buff 上';
+    apply.disabled = !asgTarget;
+    apply.addEventListener('click', ()=>{
+      if(!asgTarget) return;
+      const ps = (cfg.passive || []).filter(c=>c.on);
+      const ks = (cfg.keep || []).filter(c=>(c.stack||0) > 0);
+      const n = ps.length + ks.length;
+      if(n === 0){ toast('还没挂上任何被动或 buff', true); return; }
+      if(!confirm('会把这 ' + n + ' 条（被动 ' + ps.length + ' / 常驻 buff ' + ks.length + '）的人格全部改成「' + asgTarget + '」，它们原来单独指定的人格会被覆盖。\n\n继续？')) return;
+      ps.forEach(c=>{ c.persons = asgTarget; });
+      ks.forEach(c=>{ c.persons = asgTarget; });
+      markDirty(); refreshBadges(); paintAssignLists(); paintTarget();
+      toast('已把 ' + n + ' 条改到 ' + asgTarget);
+    });
+    tg.appendChild(apply);
+  }
+  paintTarget();
+
+  paintAssignLists();
+  return wrap;
+}
 
 /* ── 预设与热键状态栏 ───────────────────── */
 function buildPresetBar(){
@@ -1909,11 +4835,28 @@ async function deletePreset(){
 
 /* ── 数据 ───────────────────────────────── */
 function parseLines(txt){
-  const out = {cap:{}, turn:{}, custom:{}, mul:{player:[],enemy:[]}, units:{persons:[],foes:[],bosses:[]}, weak:{foe:-1,boss:-1}, keep:{}, passive:{}, challenge:false};
+  const out = {cap:{}, turn:{}, custom:{}, mul:{player:[],enemy:[]}, units:{persons:[],foes:[],bosses:[]}, weak:{foe:-1,boss:-1}, keep:{}, passive:{}, scope:defaultScope(), passiveScan:true, passiveDeps:true, passiveDepsStack:1, challenge:false};
   (txt||'').split('\n').map(s=>s.trim()).filter(s=>s && s[0]!=='#').forEach(line=>{
     const i = line.indexOf('='); if(i<0) return;
     const k = line.slice(0,i).trim(), v = line.slice(i+1).trim();
     if(k==='challenge'){ out.challenge = (v==='1' || v.toLowerCase()==='true' || v.toLowerCase()==='on'); return; }
+    if(k==='passive.scan'){ out.passiveScan = !(v==='0' || v.toLowerCase()==='false' || v.toLowerCase()==='off'); return; }
+    if(k==='passive.deps'){ out.passiveDeps = !(v==='0' || v.toLowerCase()==='false' || v.toLowerCase()==='off'); return; }
+    if(k==='passive.deps.stack'){
+      const n = parseInt(v,10);
+      out.passiveDepsStack = (isNaN(n) || n < 1) ? 1 : (n > 20 ? 20 : n);
+      return;
+    }
+    if(k.indexOf('scope.')===0){
+      const p = k.split('.'); if(p.length!==3) return;
+      const kind = p[1], side = p[2];
+      if(!out.scope[kind]) return;
+      const key = (side==='persons'||side==='person'||side==='me') ? 'me' : (side==='foes'||side==='foe') ? 'foe' : '';
+      if(!key) return;
+      const names = v ? v.split(',').map(s=>s.trim()).filter(Boolean) : [];
+      out.scope[kind][key] = {mode: names.length ? 'pick' : 'all', names:names};
+      return;
+    }
     if(k==='hotkey.off') return;
     if(k==='player'||k==='enemy'){ out.mul[k] = v ? v.split(',') : []; return; }
     if(k==='persons'||k==='foes'||k==='bosses'){ out.units[k] = v ? v.split(',').map(s=>s.trim()).filter(Boolean) : []; return; }
@@ -1958,6 +4901,9 @@ function parseLines(txt){
 
 function serialize(){
   const lines = [];
+  lines.push('passive.scan=' + (cfg.passiveScan === false ? 0 : 1));
+  lines.push('passive.deps=' + (cfg.passiveDeps === false ? 0 : 1));
+  if((cfg.passiveDepsStack||1) !== 1) lines.push('passive.deps.stack=' + (cfg.passiveDepsStack||1));
   lines.push('player=' + (cfg.mul.player||[]).join(','));
   lines.push('enemy=' + (cfg.mul.enemy||[]).join(','));
   lines.push('persons=' + (cfg.units.persons||[]).map(cleanName).filter(Boolean).join(','));
@@ -1969,6 +4915,17 @@ function serialize(){
   lines.push('weak.foe=' + ((wf===undefined||wf===null)?-1:wf));
   lines.push('weak.boss=' + ((wb===undefined||wb===null)?-1:wb));
   lines.push('challenge=' + (cfg.challenge ? 1 : 0));
+  /* 按效果拆分的生效范围：没有单独配的一律不写，后端沿用全局 persons / foes 白名单 */
+  SCOPE_KINDS.forEach(([kind])=>{
+    const s = (cfg.scope||{})[kind] || {};
+    [['me','persons'],['foe','foes']].forEach(([side,key])=>{
+      const o = s[side];
+      if(!o || o.mode==='global') return;
+      if(o.mode==='all'){ lines.push('scope.'+kind+'.'+key+'='); return; }
+      const ps = (o.names||[]).map(cleanName).filter(Boolean).join(',');
+      lines.push('scope.'+kind+'.'+key+'='+ps);
+    });
+  });
   (cfg.keep||[]).forEach(c=>{
     const kw = String(c.kw==null?'':c.kw).trim();
     const st = (c.stack===undefined||c.stack===null)?0:c.stack;
@@ -2012,7 +4969,17 @@ function setConn(ok){
   document.getElementById('connText').textContent = ok ? '已连接' : '未连接插件';
 }
 
-let _stateSig = null;
+/* 配置类签名（变了必须整页重建）与采集类签名（只影响当前页的列表）分开：
+   游戏在跑时 buffValues / liveUnits 几乎每回合都变，以前一律整页重建 → 页面自己刷新、滚动回顶 */
+let _coreSig = null;
+let _fieldSig = {};
+let _sigReady = false;
+const TAB_DATA_FIELDS = {
+  main: ['units','foeUnits','bossSeen','liveUnits'],
+  keep: ['passives','buffValues','buffValueCfg'],
+  bossbuff: ['bossBuffs','bossSeen','buffValueCfg'],
+  assign: ['passives']   /* buff 名字只是补中文，别为它整页重建 */
+};
 function applyState(s, force){
   document.getElementById('brandVersion').textContent = 'v' + (s.version || '?');
   seen.units = s.units || [];
@@ -2021,6 +4988,7 @@ function applyState(s, force){
   seen.bossBuffs = s.bossBuffs || [];
   seen.passives = s.passives || [];
   seen.buffValues = s.buffValues || [];
+  seen.liveUnits = s.liveUnits || [];
   presets = s.presets || [];
   presetsDir = s.presetsDir || '';
   hotkeyOff = !!s.hotkeyOff;
@@ -2032,13 +5000,38 @@ function applyState(s, force){
   cfg.weak = p.weak;
   cfg.keep = Object.keys(p.keep).map(k=>p.keep[k]);
   cfg.passive = Object.keys(p.passive).map(k=>p.passive[k]);
+  cfg.scope = p.scope || defaultScope();
+  cfg.passiveScan = (p.passiveScan === undefined) ? true : !!p.passiveScan;
+  cfg.passiveDeps = (p.passiveDeps === undefined) ? true : !!p.passiveDeps;
+  cfg.passiveDepsStack = p.passiveDepsStack || 1;
   cfg.challenge = (s.challenge===undefined||s.challenge===null) ? !!p.challenge : !!s.challenge;
   setConn(true);
-  /* 静默轮询时数据没变就不重绘：避免 8 秒一次的无谓刷新打断视线和输入 */
-  const sig = JSON.stringify([s.version, s.lines, s.challenge, s.hotkeyOff, s.hotkeyKey,
-    s.presets, s.presetsDir, s.units, s.foeUnits, s.bossSeen, s.bossBuffs, s.passives, s.gauntlet,
-    s.buffValues, s.buffValueCfg]);
-  if(force === true || sig !== _stateSig){ _stateSig = sig; render(); }
+
+  const first = !_sigReady;
+  const coreSig = JSON.stringify([s.version, s.lines, s.challenge, s.hotkeyOff, s.hotkeyKey,
+    s.presets, s.presetsDir]);
+  const fieldSig = {
+    units: JSON.stringify(s.units||[]),
+    foeUnits: JSON.stringify(s.foeUnits||[]),
+    bossSeen: JSON.stringify(s.bossSeen||[]),
+    bossBuffs: JSON.stringify(s.bossBuffs||[]),
+    passives: JSON.stringify(s.passives||[]),
+    buffValues: JSON.stringify(s.buffValues||[]),
+    buffValueCfg: JSON.stringify(s.buffValueCfg||null),
+    liveUnits: JSON.stringify(s.liveUnits||[])
+  };
+  const coreChanged = first || force === true || coreSig !== _coreSig;
+  let dataChanged = false;
+  (TAB_DATA_FIELDS[activeTab] || []).forEach(function(k){
+    if(fieldSig[k] !== _fieldSig[k]) dataChanged = true;
+  });
+  _coreSig = coreSig; _fieldSig = fieldSig; _sigReady = true;
+
+  if(coreChanged){
+    if(first || !userBusy()) render(!first);
+  }else if(dataChanged){
+    if(!userBusy()) render(true);
+  }
 }
 
 async function load(silent){
@@ -2063,7 +5056,7 @@ async function save(){
     });
     const s = await r.json();
     if(s && s.ok){ applyState(s, true); markSaved(); toast('已保存并生效'); }
-    else { markError(); toast('保存失败', true); }
+    else { markError(); toast((s && s.error) ? s.error : '保存失败', true); }
   }catch(e){
     markError();
     setConn(false);
@@ -2090,8 +5083,8 @@ document.getElementById('presetName').addEventListener('keydown', (e)=>{
 
 /* 游戏内按热键切换总开关后，这里静默同步状态（有未保存改动或正在输入预设名时不覆盖） */
 setInterval(()=>{
-  const inp = document.getElementById('presetName');
-  if(dirty || (inp && (inp.value||'').trim())) return;
+  /* 有未保存改动 / 正在输入 / 选人面板开着就先别吵，等用户停手 */
+  if(userBusy()) return;
   load(true);
 }, 8000);
 document.addEventListener('keydown', e=>{
@@ -2121,6 +5114,7 @@ document.addEventListener('click', (e)=>{
 const hash = (location.hash || '').replace('#','');
 if(hash==='bossbuff' || hash==='custom') activeTab = 'bossbuff';
 else if(hash==='keep') activeTab = 'keep';
+else if(hash==='assign') activeTab = 'assign';
 load();
 </script>
 </body>

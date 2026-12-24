@@ -26,6 +26,7 @@ public sealed class Plugin : BasePlugin
         BoostConfig.Load(ModDirectory);
         BuffIconExport.Init(ModDirectory);
         BuffIconExport.RequestAll();
+        PersonaIconExport.Init(ModDirectory);
         BossBuffScan.Init(ModDirectory);
         PassiveScan.Init(ModDirectory);
         BuffValueScan.Init(ModDirectory);
@@ -53,6 +54,23 @@ public sealed class Plugin : BasePlugin
         TryPatch("dot.detailUseTurnOut", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_DetailUseBuffTurnOut)).Patch());
         TryPatch("dot.detailUseAllTurn", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_DetailUseBuffAllTurn)).Patch());
 
+        TryPatch("pursuit.window", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_PursuitWindow)).Patch());
+        TryRewritePatch("pursuit.action", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_PursuitActionHook)).Patch());
+        TryRewritePatch("skillswap.poolAdd", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_SkillSwapPoolAdd)).Patch());
+        TryRewritePatch("skillswap.replaceAtoB", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_SkillSwapReplaceAtoB)).Patch());
+        TryRewritePatch("skillswap.replaceReady", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_SkillSwapReplaceReady)).Patch());
+        TryRewritePatch("skillswap.addDefense", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_SkillSwapAddDefense)).Patch());
+        TryRewritePatch("skillswap.addDefault", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_SkillSwapAddDefault)).Patch());
+        TryRewritePatch("skillswap.overheat", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_OverheatSkillSwapBefore)).Patch());
+        TryRewritePatch("skillswap.overheatAfter", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_OverheatSkillSwapAfter)).Patch());
+        TryRewritePatch("pursuit.enforce", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_ActionSkillIdEnforce)).Patch());
+        TryRewritePatch("cutin.skillId", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_CutInSkillId)).Patch());
+        TryPatch("cutin.tier", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_CutInTier)).Patch());
+        // 2026-12-24 移除 evade.fail：patch OnFailedEvade 会因 Harmony il2cpp bridge
+        // 无条件转换 null 参数而触发 AccessViolation（coreclr 0xc0000005），不可修复，只能不挂。
+        // TryPatch("evade.fail", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_EvadeFailedHook)).Patch());
+        TryPatch("ability.round", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_AbilityThisRound)).Patch());
+
         TryPatch("weaken.take", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_ChangeTakeDamage)).Patch());
         TryPatch("menu.f9", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_CustomChapters_DrawMenuSection)).Patch());
 
@@ -63,6 +81,9 @@ public sealed class Plugin : BasePlugin
         TryPatch("buffvalue.scanBattle", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_BuffValueBattle)).Patch());
         TryPatch("buffvalue.stackNonGiver", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_BuffValueStackNonGiver)).Patch());
         TryPatch("buffvalue.stackGiver", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_BuffValueStackGiver)).Patch());
+
+        TryPatch("live.scanRound", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_LiveRound)).Patch());
+        TryPatch("live.scanBattle", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_LiveBattleStart)).Patch());
 
         TryPatch("gauntlet.lobbyInit", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_Gauntlet_LobbyInit)).Patch());
         TryPatch("gauntlet.lobbyOpen", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_Gauntlet_LobbyOpen)).Patch());
@@ -83,6 +104,7 @@ public sealed class Plugin : BasePlugin
 
         WebServer.Start(ModDirectory);
         Logger.LogInfo($"[MirrorBoost] 浏览器配置台: {WebServer.BaseUrl}");
+        Probe.Mark("plugin load done, version=" + PluginVersion);
         Logger.LogInfo("[MirrorBoost] Lobby 界面按 F9 可打开 Lethe 面板，其中含「打开强化配置台」按钮");
     }
 
@@ -119,6 +141,17 @@ public sealed class Plugin : BasePlugin
             catch { }
         }
         return null;
+    }
+
+    /// <summary>改写型补丁：默认不注册（rewrite.on=0），避免在 IL2CPP native 方法上打 detour 导致访问违例。</summary>
+    private static void TryRewritePatch(string tag, Action action)
+    {
+        if (!BoostConfig.RewriteEnabled)
+        {
+            Logger.LogInfo($"[MirrorBoost] patch skip: {tag}（rewrite.on=0 稳定性模式，需改写技能时在 boost_settings.txt 加 rewrite.on=1）");
+            return;
+        }
+        TryPatch(tag, action);
     }
 
     private static void TryPatch(string tag, Action action)

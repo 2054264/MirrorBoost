@@ -10,6 +10,7 @@ internal static class Patch_Gauntlet_LobbyInit
     [HarmonyPostfix]
     private static void Postfix()
     {
+        Probe.Mark("patch lobbyInit");
         GauntletRunner.InLobby = true;
         GauntletRunner.Busy = false;
         GauntletRunner.SetStatus("大厅就绪，可开战");
@@ -23,6 +24,7 @@ internal static class Patch_Gauntlet_LobbyOpen
     [HarmonyPostfix]
     private static void Postfix()
     {
+        Probe.Mark("patch lobbyOpen");
         GauntletRunner.InLobby = true;
         GauntletRunner.Busy = false;
     }
@@ -32,12 +34,21 @@ internal static class Patch_Gauntlet_LobbyOpen
 [HarmonyPatch(typeof(GlobalGameManager), "EnterStageWithoutPartData")]
 internal static class Patch_Gauntlet_EnterStage
 {
+    [HarmonyPrefix]
+    private static void Prefix(StageStaticData __2)
+    {
+        Probe.Mark("enterStage prefix stage=" + ((object)__2 == null ? "null" : "ok"));
+    }
+
     [HarmonyPostfix]
     private static void Postfix(StageStaticData __2)
     {
+        Probe.Mark("enterStage postfix begin");
         GauntletRunner.InLobby = false;
         int waveCount = 0;
+        Probe.Mark("enterStage calling GetMaxWaveCount");
         try { waveCount = __2 != null ? __2.GetMaxWaveCount() : 0; } catch { }
+        Probe.Mark("enterStage GetMaxWaveCount=" + waveCount);
         Plugin.Logger?.LogInfo($"[MirrorBoost][gauntlet] 已进战，波数 {waveCount}");
     }
 }
@@ -49,6 +60,7 @@ internal static class Patch_Gauntlet_StageEnd
     [HarmonyPostfix]
     private static void Postfix(StageController __instance)
     {
+        Probe.Mark("patch stageEnd");
         bool win = false;
         try { win = __instance != null && __instance.IsWin; } catch { }
         GauntletRunner.OnStageEnd(win);
