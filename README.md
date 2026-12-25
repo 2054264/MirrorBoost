@@ -1,14 +1,3 @@
----
-AIGC:
-    Label: "1"
-    ContentProducer: 001191440300708461136T1XGW3
-    ProduceID: c060c6033890ff58e3da3a182449ee14_f6c31f71ffc211f1b7a2525400f8a581
-    ReservedCode1: S5wPourlLyTJFJVwn6NdpFO4t/0V1lNU/jgaWYjr091Riqk7jYdE0mPgwmfAoapHY2o4tL3wLBJ1vD9+gTXG87zwbXvHGgkmpRPp36bJWKYEX12ySWzcDLestwGqs4xUnLW0vzZHQfG4VZeubtH9UA8md8VAPxLS+s1Cj2T1hUyhippcZzxZW/Cqt2Q=
-    ContentPropagator: 001191440300708461136T1XGW3
-    PropagateID: c060c6033890ff58e3da3a182449ee14_f6c31f71ffc211f1b7a2525400f8a581
-    ReservedCode2: S5wPourlLyTJFJVwn6NdpFO4t/0V1lNU/jgaWYjr091Riqk7jYdE0mPgwmfAoapHY2o4tL3wLBJ1vD9+gTXG87zwbXvHGgkmpRPp36bJWKYEX12ySWzcDLestwGqs4xUnLW0vzZHQfG4VZeubtH9UA8md8VAPxLS+s1Cj2T1hUyhippcZzxZW/Cqt2Q=
----
-
 # MirrorBoost
 
 《Limbus Company》镜像地牢 / 战斗数值调整插件。基于 BepInEx 6（IL2CPP）与 Harmony，配套一个跑在浏览器里的「强化配置台」，改完点保存，战斗里立刻生效，不用重启游戏。
@@ -29,7 +18,7 @@ Buff 列表、BOSS 名录、饰品列表、图标都由插件启动时从游戏 
 
 ## 环境要求
 
-- 《Limbus Company》本体（Steam 版或私服启动器均可）
+- 《Limbus Company》本体 + Lethe 私服启动器（本 mod 只在私服环境验证过）
 - BepInEx **6.x IL2CPP** 版（Mono 版不适用）
 - 首次运行需生成 `BepInEx/interop` 程序集
 
@@ -78,4 +67,3 @@ dotnet build MirrorBoost.csproj -c Release
 ## 免责
 
 非官方插件，与 Project Moon 无关。使用即表示你清楚自己在改什么。仅供学习与本地娱乐，禁止用于任何商业用途或在线对战。
-*（内容由AI生成，仅供参考）*
