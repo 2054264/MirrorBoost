@@ -587,6 +587,9 @@ internal static class Patch_OnRoundStartRound
         RememberPlayerPersons(__instance);
         RememberEnemies(__instance);
         HpApply.ApplyBoth(__instance);
+        /* 敌方「苦难」：体力上限强化，放在血量翻倍之后，互不干扰（一个只认我方、一个只认敌方） */
+        try { FoeSuffer.Apply(__instance); }
+        catch (Exception ex) { Diag.Log("suffer.err", ex.GetType().Name + ":" + ex.Message); }
         BoostKeep.Apply(__instance);
         /* 连战补挂饰品：每波新上场的单位是新对象，每回合开始都补一次。
            这里在「事件结算前」，只做注入接入；相位派发在 OnRoundStart_Model_After_Event。 */
@@ -637,6 +640,7 @@ internal static class Patch_OnRoundStartRound
 /// <summary>
 /// 我方挨打时按百分比削减伤害：攻击方是敌方才生效，攻击方属于 BOSS 时走 BOSS 档。
 /// 配置 weak.foe / weak.boss = 伤害保留百分比（100=不变，30=只吃 30% 伤害，-1=不干预）。
+/// 敌方挨打时按苦难减伤（suffer.dr）缩放：被击方是敌方、攻击方是我方才生效，与 foe/boss 档位无关。
 /// 同一枚硬币的同一次结果只处理一次，避免多次结算被连续削。
 /// </summary>
 [HarmonyPatch]
@@ -658,12 +662,36 @@ internal static class Patch_ChangeTakeDamage
         {
             if (__result <= 0) return;
             if (__instance == null || attackActionOrNull == null) return;
-            if ((int)__instance.Faction != 0) return;              // 只削我方挨的伤害
 
             BattleUnitModel attacker = null;
             try { attacker = attackActionOrNull.Model; } catch { attacker = null; }
             if (attacker == null) return;
-            if ((int)attacker.Faction == 0) return;                // 我方打出去的不动
+
+            int tgtFaction = (int)__instance.Faction;
+            int atkFaction = (int)attacker.Faction;
+
+            /* ── 敌方挨打：苦难减伤 suffer.dr（我方打出去、被击方是敌方） ── */
+            if (tgtFaction != 0)
+            {
+                if (atkFaction != 0) return;                       // 敌方互殴 / 敌方自伤，不干预
+                int pctDr = FoeSuffer.DrPct;                        // 战斗外、未开苦难、dr=100 时都是 100
+                if (pctDr == 100) return;
+                if (pctDr < 1) pctDr = 1;
+
+                if (!SeenOnce("dr|" + (long)attacker.Pointer + "|" + (long)__instance.Pointer + "|"
+                    + CoinPtrOf(coinOrNull) + "|" + resultDmg)) return;
+
+                int drBefore = __result;
+                long drAfter = (long)drBefore * pctDr / 100L;
+                if (drAfter < 0) drAfter = 0;
+                if (drAfter > int.MaxValue) drAfter = int.MaxValue;
+                if (drAfter == drBefore) return;
+                __result = (int)drAfter;
+                Diag.Log("suffer.dr", $"dmg {drBefore}->{drAfter} 敌方减伤保留{pctDr}%");
+                return;
+            }
+
+            if (atkFaction == 0) return;                            // 我方打出去的不在下面这档处理
 
             int uid = BoostUtil.UnitIdOf(attacker);
             if (!BoostConfig.FoeAllowed(BoostUtil.NameOf(attacker))) return;
@@ -671,26 +699,50 @@ internal static class Patch_ChangeTakeDamage
             bool isBoss = BoostDot.IsBoss(attacker) && BoostConfig.BossAllowed(BoostUtil.NameOf(attacker));
             int tier = isBoss ? BoostConfig.TierBoss : BoostConfig.TierFoe;
             int pct = BoostConfig.WeakOf(tier);
-            if (pct < 0 || pct >= 100) return;
+            bool weakHit = pct >= 0 && pct < 100;
+            /* 苦难：敌方技能伤害放大（suffer.foe.dmg / suffer.boss.dmg） */
+            int pctSuffer = BoostConfig.SufferOn ? BoostConfig.SufferDmgOf(tier) : 100;
+            bool sufferHit = pctSuffer > 100;
+            /* 苦难：受到伤害倍率（suffer.taken），与档位无关，战斗内才生效 */
+            int pctTaken = FoeSuffer.TakenPct;
+            bool takenHit = pctTaken != 100;
+            if (!weakHit && !sufferHit && !takenHit) return;
 
-            long coinPtr = 0;
-            try { if (coinOrNull != null) coinPtr = (long)coinOrNull.Pointer; } catch { coinPtr = 0; }
-            string key = (long)attacker.Pointer + "|" + (long)__instance.Pointer + "|" + coinPtr + "|" + resultDmg;
-            lock (SeenGate)
-            {
-                if (Seen.ContainsKey(key)) return;
-                if (Seen.Count > SeenCap) Seen.Clear();
-                Seen[key] = 1;
-            }
+            if (!SeenOnce("weak|" + (long)attacker.Pointer + "|" + (long)__instance.Pointer + "|"
+                + CoinPtrOf(coinOrNull) + "|" + resultDmg)) return;
 
             int before = __result;
-            long after = (long)before * pct / 100L;
+            long after = (long)before;
+            if (weakHit) after = after * pct / 100L;
+            if (sufferHit) after = after * pctSuffer / 100L;
+            if (takenHit) after = after * pctTaken / 100L;
             if (after < 0) after = 0;
-            if (after >= before) return;
+            if (after > int.MaxValue) after = int.MaxValue;
+            if (after == before) return;
             __result = (int)after;
-            Diag.Log("weak.take", $"atk uid={uid} boss={isBoss} {before}->{after} 保留{pct}%");
+            Diag.Log("weak.take", $"atk uid={uid} boss={isBoss} {before}->{after} 弱化保留{pct}%"
+                + (sufferHit ? $" 苦难伤害×{pctSuffer}%" : "")
+                + (takenHit ? $" 受到伤害×{pctTaken}%" : ""));
         }
         catch { }
+    }
+
+    private static long CoinPtrOf(CoinModel coinOrNull)
+    {
+        try { if (coinOrNull != null) return (long)coinOrNull.Pointer; } catch { }
+        return 0;
+    }
+
+    /// <summary>同一次结算只处理一次；返回 true = 首次见到，需要处理</summary>
+    private static bool SeenOnce(string key)
+    {
+        lock (SeenGate)
+        {
+            if (Seen.ContainsKey(key)) return false;
+            if (Seen.Count > SeenCap) Seen.Clear();
+            Seen[key] = 1;
+            return true;
+        }
     }
 }
 
@@ -779,6 +831,29 @@ internal static class Patch_GiftNativeRoundEnd
     }
 }
 
+/// <summary>
+/// 战斗结束：派发 AcquiredEgoGift.OnEndBattle。
+/// 原生链路里这一相位在单位仍存活、伤害统计仍可读时结算，必须在 OnBattleEnd_Model 上打，
+/// 不能拖到 OnStageEnd（那时单位已清、靠它结算的饰品会全部空转）。
+/// </summary>
+[HarmonyPatch(typeof(BattleObjectManager), "OnBattleEnd_Model",
+    new Type[] { typeof(BATTLE_EVENT_TIMING) })]
+internal static class Patch_GiftNativeBattleEnd
+{
+    private static int _hits;
+
+    private static void Postfix(BattleObjectManager __instance, BATTLE_EVENT_TIMING __0)
+    {
+        try
+        {
+            var n = System.Threading.Interlocked.Increment(ref _hits);
+            if (n <= 5) Diag.Log("gift.native", $"战斗结束派发 第 {n} 次 实参={__0}");
+            BoostGiftDirect.NativeEndBattle(__instance, __0);
+        }
+        catch (Exception ex) { Diag.Log("gift.native", "战斗结束派发异常 " + ex.GetType().Name + ":" + ex.Message); }
+    }
+}
+
 /// <summary>关卡结束：派发 OnStageEndCommon（native 收尾都在这一个方法里）</summary>
 [HarmonyPatch(typeof(BattleObjectManager), "OnStageEnd",
     new Type[] { typeof(bool) })]
@@ -790,6 +865,8 @@ internal static class Patch_GiftNativeStageEnd
     {
         try
         {
+            /* 关卡结束：苦难的等级/威力门闸立刻关闭，静态加成不再叠加，不留残余 */
+            FoeSuffer.LeaveBattle();
             var n = System.Threading.Interlocked.Increment(ref _hits);
             if (n <= 5) Diag.Log("gift.native", $"关卡结束派发 第 {n} 次 实参={__0}");
             BoostGiftDirect.NativeStageEnd(__instance);
@@ -813,6 +890,8 @@ internal static class Patch_GiftNativeAddUnit
         try
         {
             if (__0 == null) return;
+            /* 有新单位上场 = 战斗仍在继续，苦难的等级/威力门闸跟着续期 */
+            FoeSuffer.TouchBattle();
             bool attached = BoostGiftDirect.EnsureOnUnit(__0);
             if (attached)
             {
@@ -822,5 +901,134 @@ internal static class Patch_GiftNativeAddUnit
             }
         }
         catch (Exception ex) { Diag.Log("gift.native", "换人入场接入异常 " + ex.GetType().Name + ":" + ex.Message); }
+    }
+}
+
+/* ======================================================================================
+ * 相位补齐（第二批）：原生 EgoGiftManager 一共 20 个战斗相位，自建 manager 不是单例，
+ * 原生一个都不会替我们调，必须逐个挂到对应的原生入口上。以下都是原生确实存在、
+ * 之前完全没派发的相位——缺哪个相位，实现了该相位的饰品就在那一块整体空转。
+ * ==================================================================================== */
+
+/// <summary>回合结束之后：OnRoundEnd_After_Model（原生在这里结算「回合末之后」那一轮）</summary>
+[HarmonyPatch(typeof(BattleObjectManager), "OnRoundEnd_After_Model",
+    new Type[] { typeof(BATTLE_EVENT_TIMING) })]
+internal static class Patch_GiftNativeRoundEndAfter
+{
+    private static void Postfix(BattleObjectManager __instance, BATTLE_EVENT_TIMING __0)
+    {
+        try { BoostGiftDirect.NativeRoundEndAfter(__instance, __0); }
+        catch (Exception ex) { Diag.Log("gift.native", "回合结束之后派发异常 " + ex.GetType().Name + ":" + ex.Message); }
+    }
+}
+
+/// <summary>
+/// 指令确认：原生只有一个 OnCompleteCommand 钩子，但饰品侧分了 Before / After 两个相位。
+/// Prefix 走 OnBeforeCompleteCommand（此时指令还没落账），Postfix 走 OnCompleteCommand（已落账）。
+/// </summary>
+[HarmonyPatch(typeof(BattleObjectManager), "OnCompleteCommand",
+    new Type[] { typeof(BATTLE_EVENT_TIMING) })]
+internal static class Patch_GiftNativeCompleteCommand
+{
+    private static void Prefix(BattleObjectManager __instance, BATTLE_EVENT_TIMING __0)
+    {
+        try { BoostGiftDirect.NativeBeforeCompleteCommand(); }
+        catch (Exception ex) { Diag.Log("gift.native", "指令确认前派发异常 " + ex.GetType().Name + ":" + ex.Message); }
+    }
+
+    private static void Postfix(BattleObjectManager __instance, BATTLE_EVENT_TIMING __0)
+    {
+        try { BoostGiftDirect.NativeCompleteCommand(); }
+        catch (Exception ex) { Diag.Log("gift.native", "指令确认后派发异常 " + ex.GetType().Name + ":" + ex.Message); }
+    }
+}
+
+/// <summary>
+/// 单位死亡：原生 OnDieUnit 一个方法里连着「死亡前 / 死亡后」两段，
+/// Prefix 派发 OnDieUnit_Before（状态未清），Postfix 派发 OnDieUnit（状态已清）。
+/// 击杀触发类饰品全靠这两个相位，之前整块缺失。
+/// </summary>
+[HarmonyPatch(typeof(BattleObjectManager), "OnDieUnit",
+    new Type[] { typeof(BattleUnitModel), typeof(BattleUnitModel), typeof(BATTLE_EVENT_TIMING),
+                 typeof(DAMAGE_SOURCE_TYPE), typeof(BUFF_UNIQUE_KEYWORD) })]
+internal static class Patch_GiftNativeDieUnit
+{
+    private static int _hits;
+
+    private static void Prefix(BattleObjectManager __instance, BattleUnitModel __0, BattleUnitModel __1,
+        BATTLE_EVENT_TIMING __2, BUFF_UNIQUE_KEYWORD __4)
+    {
+        try
+        {
+            var n = System.Threading.Interlocked.Increment(ref _hits);
+            if (n <= 5) Diag.Log("gift.native", $"单位死亡前派发 第 {n} 次 killer={BoostUtil.UnitIdOf(__0)} dead={BoostUtil.UnitIdOf(__1)}");
+            BoostGiftDirect.NativeDieUnitBefore(__0, __1, __2, __4);
+        }
+        catch (Exception ex) { Diag.Log("gift.native", "单位死亡前派发异常 " + ex.GetType().Name + ":" + ex.Message); }
+    }
+
+    private static void Postfix(BattleObjectManager __instance, BattleUnitModel __0, BattleUnitModel __1,
+        BATTLE_EVENT_TIMING __2, BUFF_UNIQUE_KEYWORD __4)
+    {
+        try { BoostGiftDirect.NativeDieUnit(__0, __1, __2, __4); }
+        catch (Exception ex) { Diag.Log("gift.native", "单位死亡派发异常 " + ex.GetType().Name + ":" + ex.Message); }
+    }
+}
+
+/// <summary>
+/// 击破：挂在 BattleUnitModel.Break 上而不是 BattleObjectManager.OnBreakBySynergy。
+/// Break 是所有击破路径（普通击破、强制击破、协同击破）的公共出口，
+/// 只挂 BySynergy 会漏掉普通击破。__instance 就是被击破的那个单位。
+/// </summary>
+[HarmonyPatch(typeof(BattleUnitModel), "Break")]
+internal static class Patch_GiftNativeBreak
+{
+    private static int _hits;
+
+    private static void Postfix(BattleUnitModel __instance, BATTLE_EVENT_TIMING __1)
+    {
+        try
+        {
+            if (__instance == null) return;
+            var n = System.Threading.Interlocked.Increment(ref _hits);
+            if (n <= 8) Diag.Log("gift.native", $"击破派发 第 {n} 次 单位={BoostUtil.UnitIdOf(__instance)} 时机={__1}");
+            BoostGiftDirect.NativeBreakOtherUnit(__instance, __1);
+        }
+        catch (Exception ex) { Diag.Log("gift.native", "击破派发异常 " + ex.GetType().Name + ":" + ex.Message); }
+    }
+}
+
+/// <summary>撤退：OnRetreatUnit（原生只给 retreatUnit，triggerUnit 由 manager 侧兜底）</summary>
+[HarmonyPatch(typeof(BattleObjectManager), "OnRetreatUnit",
+    new Type[] { typeof(BattleUnitModel), typeof(BUFF_UNIQUE_KEYWORD), typeof(BATTLE_EVENT_TIMING) })]
+internal static class Patch_GiftNativeRetreat
+{
+    private static void Postfix(BattleObjectManager __instance, BattleUnitModel __0, BATTLE_EVENT_TIMING __2)
+    {
+        try { BoostGiftDirect.NativeRetreat(__0, __2); }
+        catch (Exception ex) { Diag.Log("gift.native", "撤退派发异常 " + ex.GetType().Name + ":" + ex.Message); }
+    }
+}
+
+/// <summary>待命释放：OnReleaseStandByOtherUnit（原生不带 timing，交给 manager 回落）</summary>
+[HarmonyPatch(typeof(BattleObjectManager), "OnReleaseStandByOtherUnit")]
+internal static class Patch_GiftNativeReleaseStandBy
+{
+    private static void Postfix(BattleObjectManager __instance, BattleUnitModel __0)
+    {
+        try { BoostGiftDirect.NativeReleaseStandBy(__0); }
+        catch (Exception ex) { Diag.Log("gift.native", "待命释放派发异常 " + ex.GetType().Name + ":" + ex.Message); }
+    }
+}
+
+/// <summary>回到场上：OnReturnToFieldOtherUnit（换人回场 / 撤退后回归）</summary>
+[HarmonyPatch(typeof(BattleObjectManager), "OnReturnToFieldOtherUnit",
+    new Type[] { typeof(BattleUnitModel), typeof(int), typeof(BATTLE_EVENT_TIMING) })]
+internal static class Patch_GiftNativeReturnToField
+{
+    private static void Postfix(BattleObjectManager __instance, BattleUnitModel __0, int __1, BATTLE_EVENT_TIMING __2)
+    {
+        try { BoostGiftDirect.NativeReturnToField(__0, __1, __2); }
+        catch (Exception ex) { Diag.Log("gift.native", "回到场上派发异常 " + ex.GetType().Name + ":" + ex.Message); }
     }
 }

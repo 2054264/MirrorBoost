@@ -119,6 +119,39 @@ internal static class BoostConfig
     /// <summary>对面伤害弱化：按档位记「伤害保留百分比」（0-100），CapUnset 表示不干预</summary>
     private static readonly int[] _weak = { CapUnset, CapUnset, CapUnset };
 
+    /* ── 敌方「苦难」（suffer.*）─────────────────────────
+       suffer.on=1           总开关
+       suffer.atk=N          敌方攻击等级 +N
+       suffer.def=N          敌方防御等级 +N
+       suffer.clash=N        敌方拼点威力 +N
+       suffer.final=N        敌方最终威力 +N
+       suffer.taken=125      我方受到敌方伤害的百分比（100=不变，125=+25%）【面板已隐藏，仅兼容旧配置】
+       suffer.dr=80          敌方减伤百分比（100=不变，80=敌方受到的伤害降到 80%，即减伤 20%）
+       suffer.档.hp=125      体力上限百分比（100=不变，125=+25%）
+       suffer.档.dmg=120     技能造成伤害百分比（120=+20%）
+       等级/威力四项是全局维度，走 LimtoEnemyScaling 的静态加成；hp/dmg 仍按 foe/boss 分档；
+       dr 我方打敌方时生效，与 foe/boss 档位无关。
+       与 weak.* 可以并存：先乘弱化保留率，再乘苦难倍数。 */
+    private static bool _sufferOn;
+
+    private static readonly int[] _sufferHp = { CapUnset, CapUnset, CapUnset };
+    private static readonly int[] _sufferDmg = { CapUnset, CapUnset, CapUnset };
+
+    /// <summary>等级/威力四项的「不干预」哨兵：取 int.MinValue，好让 -1（下调一级）照样能配</summary>
+    private const int LvUnset = int.MinValue;
+
+    /// <summary>苦难·等级与威力四项（LvUnset = 不干预；0 也按不干预处理；允许负数下调）</summary>
+    private static int _sufferAtk = LvUnset;
+    private static int _sufferDef = LvUnset;
+    private static int _sufferClash = LvUnset;
+    private static int _sufferFinal = LvUnset;
+
+    /// <summary>苦难·受到伤害倍率百分比（100 = 不变），CapUnset 表示不干预</summary>
+    private static int _sufferTaken = CapUnset;
+
+    /// <summary>苦难·敌方减伤百分比（100 = 不变，80 = 敌方受到的伤害降到 80%），CapUnset 表示不干预</summary>
+    private static int _sufferDr = CapUnset;
+
     /// <summary>我方常驻 buff：buff 关键字 -> 目标层数</summary>
     private static readonly Dictionary<int, int> _keep = new Dictionary<int, int>();
 
@@ -136,6 +169,13 @@ internal static class BoostConfig
 
     /* 饰品升级档上限：0=原样，1=＋，2=＋＋（游戏里最多两档） */
     internal const int GiftLevelMax = 2;
+
+    /// <summary>
+    /// 敌方单位是否也接入原生 EgoGiftManager（gift.foe.attach，默认 1 开）。
+    /// 原生 manager 对「每一个入场单位」都会调 OnAddUnitModel，饰品里「给敌方施加 / 监听敌方」的那部分
+    /// 能力只有敌方单位也接过线才会被造出来；只接我方时这类效果整块缺失，表现就是「饰品给对面的效果不给」。
+    /// </summary>
+    private static bool _giftFoeAttach = true;
 
     /// <summary>dot 施加翻倍：我方给敌方施加 dot（燃烧/出血/震颤/破裂/沉沦）时层数 ×2</summary>
     private static bool _dotDouble;
@@ -289,6 +329,8 @@ internal static class BoostConfig
             if (key.StartsWith("turn.")) { if (val.Length > 0) n++; continue; }
             if (key == "player" || key == "enemy") { if (val.Length > 0) n++; continue; }
             if (key == "weak.foe" || key == "weak.boss") { int v; if (int.TryParse(val, out v) && v != -1) n++; continue; }
+            if (key == "suffer.on") continue;
+            if (key.StartsWith("suffer.")) { int v; if (int.TryParse(val, out v) && v != -1) n++; continue; }
             if (key.StartsWith("keep.") || key.StartsWith("custom.")) { if (val.Length > 0) n++; continue; }
             if (key.StartsWith("gift.")) { if (val == "1") n++; continue; }
             if (key.StartsWith("passive."))
@@ -338,11 +380,17 @@ internal static class BoostConfig
         }
         _custom.Clear();
         for (int t = 0; t < TierCount; t++) _weak[t] = CapUnset;
+        _sufferOn = false;
+        for (int t = 0; t < TierCount; t++) { _sufferHp[t] = CapUnset; _sufferDmg[t] = CapUnset; }
+        _sufferAtk = LvUnset; _sufferDef = LvUnset; _sufferClash = LvUnset; _sufferFinal = LvUnset;
+        _sufferTaken = CapUnset;
+        _sufferDr = CapUnset;
         _keep.Clear();
         _keepPersons.Clear();
         _passive.Clear();
         _passivePersons.Clear();
         _gift.Clear();
+        _giftFoeAttach = true;
         _dotDouble = false;
         _levelCapAdd = 30;
         _bosses.Clear();
@@ -475,6 +523,57 @@ internal static class BoostConfig
             return;
         }
 
+        /* suffer.on=1 开启敌方苦难；
+           suffer.<atk|def|clash|final>=N 敌方等级/威力 +N（0 或 -1 = 不干预）；
+           suffer.taken=百分比 我方挨打伤害倍率；suffer.档.hp / suffer.档.dmg = 百分比（100=不干预） */
+        if (key == "suffer.on" || key == "suffer") { _sufferOn = IsOn(val); return; }
+        if (key.StartsWith("suffer."))
+        {
+            var seg = key.Split('.');
+            if (seg.Length == 2)
+            {
+                string dim = seg[1].Trim();
+                int n;
+                if (!int.TryParse(val, out n)) return;
+                if (dim == "taken")
+                {
+                    if (n <= 0) { _sufferTaken = CapUnset; return; }
+                    if (n == 100) { _sufferTaken = CapUnset; return; }
+                    if (n > 1000) n = 1000;
+                    _sufferTaken = n;
+                    return;
+                }
+                /* suffer.dr = 敌方减伤百分比：100 = 不变，80 = 敌方受到的伤害降到 80% */
+                if (dim == "dr")
+                {
+                    if (n <= 0) { _sufferDr = CapUnset; return; }
+                    if (n == 100) { _sufferDr = CapUnset; return; }
+                    if (n > 1000) n = 1000;
+                    _sufferDr = n;
+                    return;
+                }
+                if (n == 0) { n = LvUnset; }
+                else if (n > 999) n = 999;
+                else if (n < -999) n = -999;
+                if (dim == "atk") { _sufferAtk = n; return; }
+                if (dim == "def") { _sufferDef = n; return; }
+                if (dim == "clash") { _sufferClash = n; return; }
+                if (dim == "final") { _sufferFinal = n; return; }
+                return;
+            }
+            if (seg.Length < 3) return;
+            int tier = TierIndex(seg[1]);
+            if (tier < 0) return;
+            int pct;
+            if (!int.TryParse(val, out pct)) return;
+            if (pct <= 0 || pct == 100) { pct = CapUnset; }
+            else if (pct > 1000) pct = 1000;
+            string what = seg[2].Trim();
+            if (what == "hp") { _sufferHp[tier] = pct; return; }
+            if (what == "dmg") { _sufferDmg[tier] = pct; return; }
+            return;
+        }
+
         if (key.StartsWith("keep."))
         {
             var seg = key.Split('.');
@@ -527,6 +626,14 @@ internal static class BoostConfig
             if (!int.TryParse(seg[1].Trim(), out pid) || pid < 0) return;
             if (val.Length == 0 || val == "0" || !IsOn(val)) { _passive.Remove(pid); return; }
             _passive.Add(pid);
+            return;
+        }
+
+        /* 敌方也接原生饰品能力（默认开）：gift.foe.attach=0 / gift.foe=0 关闭。
+           必须放在 gift. 段之前——gift. 段会把 seg[1] 当饰品 ID 解析，非数字直接 return。 */
+        if (key == "gift.foe" || key == "gift.foe.attach" || key == "gift.foeattach")
+        {
+            _giftFoeAttach = IsOn(val);
             return;
         }
 
@@ -968,6 +1075,9 @@ internal static class BoostConfig
     }
 
     /// <summary>我方饰品 ID + 升级档快照（档位 0=原样 / 1=＋ / 2=＋＋）</summary>
+    /// <summary>敌方单位是否也接原生饰品能力（默认 true）</summary>
+    internal static bool GiftFoeAttach { get { return _giftFoeAttach; } }
+
     public static List<KeyValuePair<int, int>> GiftLevelSnapshot()
     {
         lock (Gate) return new List<KeyValuePair<int, int>>(_gift);
@@ -991,11 +1101,17 @@ internal static class BoostConfig
         sb.AppendLine("# persons=我方生效人格名字（空=整队）；foes=敌方生效单位名字（空=全部敌方）");
         sb.AppendLine("#   注意：配置台勾选时按名字记名，插件载入时会把已见过的人名转回 uid");
         sb.AppendLine("# 对面伤害弱化：weak.foe=百分比 / weak.boss=百分比（100=不变，30=只吃 30% 伤害，-1=不干预）");
+        sb.AppendLine("# 敌方苦难：suffer.on=1 开启（镜牢苦难那套维度搬到敌方身上）");
+        sb.AppendLine("#   等级/威力：suffer.atk / suffer.def / suffer.clash / suffer.final = 敌方攻击等级 / 防御等级 / 拼点威力 / 最终威力 +N（0=不干预）");
+        sb.AppendLine("#   受到伤害：suffer.taken = 敌方打我方时的伤害百分比（100=不变，125=+25%）；仅在战斗内生效，退出战斗即恢复（配置台已隐藏，仅兼容旧配置）");
+        sb.AppendLine("#   敌方减伤：suffer.dr = 我方打敌方时的伤害百分比（100=不变，80=敌方受到的伤害降到 80%，即减伤 20%），与 foe/boss 档位无关，仅在战斗内生效");
+        sb.AppendLine("#   体力/伤害：suffer.foe.hp / suffer.boss.hp = 敌方体力上限百分比（125=+25%），suffer.foe.dmg / suffer.boss.dmg = 敌方技能伤害百分比（120=+20%），100=不干预");
         sb.AppendLine("# 我方常驻 buff：keep.关键字=层数（关键字可为数字或枚举名，每回合补满并锁住不掉层）");
         sb.AppendLine("#   单条指定人格：keep.关键字.persons=A,B 只对这几位生效（留空/不写=沿用上面的 persons 白名单）");
         sb.AppendLine("# 挑战模式：challenge=1 时倍率效果反向（player= 作用到敌方、enemy= 作用到我方，白名单随之反向）");
         sb.AppendLine("# 我方饰品：gift.饰品ID=1（进战斗 / 波次开始时把这件 E.G.O 饰品塞给我方）");
         sb.AppendLine("#   升级档：gift.饰品ID.lv=0/1/2（0=原样，1=＋，2=＋＋，只对能升级的饰品生效）");
+        sb.AppendLine("#   敌方接线：gift.foe.attach=1（默认开，敌方单位也接原生饰品能力；否则「饰品给敌方的效果」整块缺失，设 0 关闭）");
         sb.AppendLine("# dot 施加翻倍：dot.double=1（我方给敌方施加 dot 时层数 ×2）");
         sb.AppendLine("# 等级上限：level.cap=N（人格等级上限放开 N 级，缘分残片这类「给等级」的饰品才能突破上限，0=不干预，默认 30）");
         sb.AppendLine("# 热键总开关：hotkey.off=1 表示所有强化已由热键关闭（全部放行、不改数值），改回 0 即恢复");
@@ -1027,6 +1143,18 @@ internal static class BoostConfig
             if (c.Length > 0) list.Add(c);
         }
         return string.Join(",", list);
+    }
+
+    /// <summary>苦难等级/威力：LvUnset 落盘成 0（0 表示不干预，负数表示下调）</summary>
+    private static int ZeroIfUnset(int v)
+    {
+        return v == CapUnset ? 0 : v;
+    }
+
+    /// <summary>等级/威力四项的不干预哨兵归一为 0（配置台回读用）</summary>
+    private static int ZeroIfLvUnset(int v)
+    {
+        return v == LvUnset ? 0 : v;
     }
 
     /// <summary>当前配置序列化为 key=value 行（配置台回读用）</summary>
@@ -1066,6 +1194,17 @@ internal static class BoostConfig
 
             sb.AppendLine("weak.foe=" + _weak[TierFoe]);
             sb.AppendLine("weak.boss=" + _weak[TierBoss]);
+            sb.AppendLine("suffer.on=" + (_sufferOn ? 1 : 0));
+            sb.AppendLine("suffer.atk=" + ZeroIfLvUnset(_sufferAtk));
+            sb.AppendLine("suffer.def=" + ZeroIfLvUnset(_sufferDef));
+            sb.AppendLine("suffer.clash=" + ZeroIfLvUnset(_sufferClash));
+            sb.AppendLine("suffer.final=" + ZeroIfLvUnset(_sufferFinal));
+            sb.AppendLine("suffer.taken=" + (_sufferTaken == CapUnset ? 100 : _sufferTaken));
+            sb.AppendLine("suffer.dr=" + (_sufferDr == CapUnset ? 100 : _sufferDr));
+            sb.AppendLine("suffer.foe.hp=" + _sufferHp[TierFoe]);
+            sb.AppendLine("suffer.boss.hp=" + _sufferHp[TierBoss]);
+            sb.AppendLine("suffer.foe.dmg=" + _sufferDmg[TierFoe]);
+            sb.AppendLine("suffer.boss.dmg=" + _sufferDmg[TierBoss]);
             sb.AppendLine("bosses=" + SortedCsvStr(_bosses));
             sb.AppendLine("passive.scan=" + (_passiveScan ? 1 : 0));
             sb.AppendLine("passive.deps=" + (_passiveDeps ? 1 : 0));
@@ -1109,6 +1248,8 @@ internal static class BoostConfig
                 if (_gift.TryGetValue(gid, out lv) && lv > 0)
                     sb.AppendLine("gift." + gid + ".lv=" + (lv > GiftLevelMax ? GiftLevelMax : lv));
             }
+
+            sb.AppendLine("gift.foe.attach=" + (_giftFoeAttach ? 1 : 0));
 
             sb.AppendLine("dot.double=" + (_dotDouble ? 1 : 0));
             sb.AppendLine("level.cap=" + _levelCapAdd);
@@ -1304,6 +1445,79 @@ internal static class BoostConfig
             if (_hotkeyOff) return CapUnset;
             if (tier < 0 || tier >= TierCount) return CapUnset;
             return _weak[tier];
+        }
+    }
+
+    /// <summary>敌方苦难总开关（热键关闭时一并失效）</summary>
+    public static bool SufferOn
+    {
+        get { lock (Gate) return !_hotkeyOff && _sufferOn; }
+    }
+
+    /// <summary>敌方苦难：体力上限百分比（100=不变，125=+25%），CapUnset 表示不干预</summary>
+    public static int SufferHpOf(int tier)
+    {
+        lock (Gate)
+        {
+            if (_hotkeyOff || !_sufferOn) return CapUnset;
+            if (tier < 0 || tier >= TierCount) return CapUnset;
+            return _sufferHp[tier];
+        }
+    }
+
+    /// <summary>敌方苦难：技能伤害百分比（120=+20%），CapUnset 表示不干预</summary>
+    public static int SufferDmgOf(int tier)
+    {
+        lock (Gate)
+        {
+            if (_hotkeyOff || !_sufferOn) return CapUnset;
+            if (tier < 0 || tier >= TierCount) return CapUnset;
+            return _sufferDmg[tier];
+        }
+    }
+
+    /// <summary>苦难维度：0=攻击等级 1=防御等级 2=拼点威力 3=最终威力，返回要叠加的等级/威力（0=不干预）</summary>
+    public static int SufferLevelOf(int which)
+    {
+        lock (Gate)
+        {
+            if (_hotkeyOff || !_sufferOn) return 0;
+            int v;
+            switch (which)
+            {
+                case 0: v = _sufferAtk; break;
+                case 1: v = _sufferDef; break;
+                case 2: v = _sufferClash; break;
+                case 3: v = _sufferFinal; break;
+                default: return 0;
+            }
+            return v == LvUnset ? 0 : v;
+        }
+    }
+
+    /// <summary>苦难·受到伤害百分比（100=不变），CapUnset 时返回 100</summary>
+    public static int SufferTakenPct
+    {
+        get
+        {
+            lock (Gate)
+            {
+                if (_hotkeyOff || !_sufferOn) return 100;
+                return _sufferTaken == CapUnset ? 100 : _sufferTaken;
+            }
+        }
+    }
+
+    /// <summary>苦难·敌方减伤百分比（100=不变，80=敌方受到的伤害降到 80%），CapUnset 时返回 100</summary>
+    public static int SufferDrPct
+    {
+        get
+        {
+            lock (Gate)
+            {
+                if (_hotkeyOff || !_sufferOn) return 100;
+                return _sufferDr == CapUnset ? 100 : _sufferDr;
+            }
         }
     }
 

@@ -48,7 +48,8 @@ html, body {
   font-family: var(--font-sans);
   color: var(--ink-deep);
   background: #eaf1fb;
-  overflow-x: hidden;
+  /* 不能用 overflow-x:hidden：它会把 body 变成滚动容器，下面 .top-header 的 sticky 会直接失效 */
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -75,6 +76,8 @@ html, body {
 
 /* Header */
 .top-header {
+  /* 页头（含未保存指示与「保存并应用」）始终跟随滚动：拖多远都停在视口顶部 */
+  position: sticky; top: 8px; z-index: 80;
   display: flex; flex-direction: column; align-items: stretch; gap: 9px;
   padding: 9px 16px; background: var(--glass-strong);
   backdrop-filter: blur(12px) saturate(1.1); -webkit-backdrop-filter: blur(12px) saturate(1.1);
@@ -161,8 +164,8 @@ html, body {
 .conn-pill.offline .conn-dot { background: var(--red-main); }
 
 /* Tabs */
-.nav-tabs { display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-.nav-tabs::-webkit-scrollbar { display: none; }
+/* 标签栏：允许换行，窄屏不再靠横向拖动（断点见下方 media） */
+.nav-tabs { display: flex; align-items: center; gap: 4px; row-gap: 2px; flex-wrap: wrap; min-width: 0; flex: 0 1 auto; }
 .nav-tab {
   position: relative; border: none; background: transparent; padding: 9px 13px;
   font-family: var(--font-sans); font-size: 14px; font-weight: 700; color: var(--ink-muted);
@@ -181,7 +184,8 @@ html, body {
 .nav-tab.active::after { transform: scaleX(1); opacity: 1; }
 .tab-badge {
   display: inline-block; margin-left: 5px; padding: 1px 6px; font-family: var(--font-mono);
-  font-size: 11px; font-weight: 700; border-radius: 99px;
+  font-size: 11px; font-weight: 700; border-radius: 99px; text-align: center;
+  min-width: 22px; box-sizing: border-box;
   background: rgba(45,123,194,0.12); color: var(--blue-deep); vertical-align: 1px;
 }
 .tab-badge.amber { background: rgba(217,119,6,0.13); color: #a8630a; }
@@ -189,8 +193,10 @@ html, body {
 
 .header-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; white-space: nowrap; }
 .dirty-indicator {
-  display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; font-weight: 700;
   padding: 5px 11px; border-radius: 999px; cursor: default;
+  /* 文案在「已保存 / 未保存 / 保存失败」之间切换，宽度定死，页头右侧就不会一抽一抽地变宽 */
+  min-width: 92px; box-sizing: border-box;
   color: #1d7a4c; background: rgba(31,157,104,0.10); border: 1px solid rgba(31,157,104,0.22);
   transition: color 0.2s ease, background 0.2s ease, border-color 0.2s ease;
 }
@@ -494,9 +500,25 @@ html, body {
 
 .emptybox { color: var(--ink-soft); font-size: 12.5px; padding: 8px 2px; }
 
-#toast { color: var(--blue-deep); font-size: 13px; font-weight: 700; opacity: 0; transition: opacity 0.25s ease; }
-#toast.show { opacity: 1; }
-#toast.err { color: var(--red-deep); }
+/* 提示条：固定悬浮在视口右下，不进页头流式布局
+   —— 以前 toast 直接长在 .header-actions 里，文字一长就把页头撑宽、标签栏跟着换行位移，
+   而且页面往下滚就看不见了。改成 fixed 之后既不占页头空间，也始终跟着视口 */
+#toast {
+  position: fixed; right: 26px; bottom: 26px; z-index: 90;
+  display: block; max-width: min(460px, calc(100vw - 52px));
+  padding: 11px 16px; border-radius: 4px;
+  font-size: 13px; font-weight: 700; line-height: 1.55; white-space: normal; word-break: break-word;
+  color: var(--blue-deep);
+  background: var(--glass-strong);
+  backdrop-filter: blur(12px) saturate(1.1); -webkit-backdrop-filter: blur(12px) saturate(1.1);
+  border: 1px solid rgba(45,123,194,0.28);
+  box-shadow: 0 12px 30px rgba(29,90,150,0.20);
+  clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
+  opacity: 0; transform: translateY(10px); pointer-events: none;
+  transition: opacity 0.22s ease, transform 0.22s var(--ease-out);
+}
+#toast.show { opacity: 1; transform: translateY(0); }
+#toast.err { color: var(--red-deep); border-color: rgba(198,48,78,0.34); box-shadow: 0 12px 30px rgba(198,48,78,0.20); }
 
 @media (max-width: 1240px) {
   .tier-grid { grid-template-columns: minmax(0, 1fr); }
@@ -507,13 +529,21 @@ html, body {
 @media (max-width: 1080px) {
   .app-shell { padding: 12px 14px 22px; }
   .top-header { flex-wrap: wrap; }
-  .nav-tabs { order: 3; width: 100%; }
+  .header-row { flex-wrap: wrap; row-gap: 6px; }
+  .nav-tabs { order: 3; flex: 1 1 100%; width: 100%; }
+  .nav-tab { padding: 8px 11px; font-size: 13.5px; }
   .mul-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) {
   .chead { display: none; }
   .crow { grid-template-columns: 1fr 1fr 1fr 38px; }
   .crow .kw { grid-column: 1 / -1; }
+  .nav-tabs { gap: 3px; row-gap: 3px; }
+  .nav-tab { padding: 7px 9px; font-size: 12.5px; }
+  .tab-badge { margin-left: 4px; padding: 0 5px; font-size: 10px; }
+}
+@media (max-width: 520px) {
+  .nav-tab { flex: 1 1 calc(50% - 2px); padding: 7px 6px; text-align: center; }
 }
 /* ── 按人头像：上场几个人就几格，点谁看谁 ────── */
 .bv-avatars { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 2px 2px; }
@@ -625,12 +655,75 @@ html, body {
 .asg-side-pill.green.on { box-shadow:0 0 0 1px rgba(60,190,120,.55) inset; }
 .asg-side-pill.red.on { box-shadow:0 0 0 1px rgba(230,90,90,.55) inset; }
 .asg-side-pill.amber.on { box-shadow:0 0 0 1px rgba(230,170,60,.55) inset; }
-.asg-lvbar { display:flex; align-items:center; gap:5px; margin-top:5px; }
-.asg-lvbar .lb { font-size:11px; color:#8fa0b6; margin-right:2px; }
-.asg-lvbtn { padding:1px 8px; font-size:11.5px; line-height:1.5; border-radius:6px; cursor:pointer;
-  color:#9fb0c6; background:rgba(150,165,190,.10); border:1px solid rgba(150,165,190,.26); }
-.asg-lvbtn.on { color:#2f7d4f; background:rgba(60,190,120,.16); border-color:rgba(60,190,120,.45); }
-.asg-lvbtn.off { opacity:.35; cursor:not-allowed; }
+/* 分类筛选药丸：和上方三档类型药丸统一的圆角药丸外观（仅指派页） */
+.asg-side-bar .pill.mini { padding:6px 13px; border-radius:999px; font-size:11.5px; font-weight:800;
+  color:#1d5a96; background:rgba(255,255,255,.86); border:1px solid rgba(45,123,194,.22);
+  box-shadow:0 2px 8px rgba(24,46,82,.04); transition:background .16s, border-color .16s, color .16s, transform .16s; }
+.asg-side-bar .pill.mini:hover { background:#fff; border-color:rgba(45,123,194,.5); transform:translateY(-1px); }
+.asg-side-bar .pill.mini.on { color:#fff; background:linear-gradient(135deg,#57c7f5,#8b6ce8);
+  border-color:transparent; box-shadow:0 6px 16px rgba(108,92,231,.25); }
+/* ── 指派页卡片网格（截图风格：搜索 + 分类药丸 + 多列卡片 + 滑轨） ── */
+.asg-typebar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:11px 15px; }
+.asg-type-pill { display:inline-flex; align-items:center; gap:8px; padding:7px 16px; border-radius:999px; cursor:pointer;
+  font:800 12.5px/1.2 var(--font-sans); color:#1d5a96; background:rgba(255,255,255,.86);
+  border:1px solid rgba(45,123,194,.24); box-shadow:0 2px 8px rgba(24,46,82,.05);
+  transition:background .18s, border-color .18s, color .18s, box-shadow .18s, transform .18s; }
+.asg-type-pill:hover { background:#fff; border-color:rgba(45,123,194,.55); transform:translateY(-1px); }
+.asg-type-pill.on { color:#fff; background:linear-gradient(135deg,#57c7f5,#8b6ce8); border-color:transparent;
+  box-shadow:0 8px 20px rgba(108,92,231,.28); }
+.asg-type-pill .n { font:700 10.5px/1 var(--font-mono); padding:3px 7px; border-radius:999px;
+  background:rgba(45,123,194,.13); color:inherit; }
+.asg-type-pill.on .n { background:rgba(255,255,255,.28); }
+.asg-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:10px; align-items:start;
+  max-height:64vh; overflow:auto; padding:11px 15px 4px; scrollbar-gutter:stable; }
+@media (max-width:1500px){ .asg-grid { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+@media (max-width:1180px){ .asg-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+@media (max-width:860px){ .asg-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+.asg-grid > .emptybox { grid-column:1/-1; }
+.asg-card { display:flex; flex-direction:column; gap:7px; padding:9px 10px 10px; border-radius:12px; min-width:0;
+  background:rgba(255,255,255,.9); border:1px solid rgba(45,123,194,.16);
+  box-shadow:0 3px 10px rgba(24,46,82,.045);
+  transition:border-color .16s, box-shadow .16s, background .16s, transform .16s; }
+.asg-card:hover { border-color:rgba(45,123,194,.42); box-shadow:0 10px 22px rgba(24,46,82,.1); transform:translateY(-1px); }
+.asg-card.set { border-color:rgba(139,108,232,.52); background:rgba(247,244,255,.95);
+  box-shadow:0 10px 22px rgba(108,92,231,.14); }
+.asg-card-head { display:flex; align-items:flex-start; gap:8px; min-width:0; }
+.asg-ico { position:relative; display:flex; align-items:center; justify-content:center; flex:0 0 40px;
+  width:40px; height:40px; border-radius:10px; overflow:hidden; background:rgba(255,255,255,.92);
+  border:1px solid rgba(45,123,194,.18); font:800 12.5px/1 var(--font-sans); color:#8194ab; }
+.asg-ico.empty { border-style:dashed; background:rgba(45,123,194,.04); }
+.asg-ico img { position:absolute; left:0; top:0; width:100%; height:100%; object-fit:contain; background:#fff; display:block; }
+.asg-card-main { flex:1 1 auto; min-width:0; }
+.asg-card-name { font:800 12.5px/1.35 var(--font-sans); color:#131c2b; overflow:hidden;
+  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+.asg-card-sub { margin-top:2px; font:600 10.5px/1.4 var(--font-mono); color:#8796ad;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.asg-card-tags { display:flex; flex-wrap:wrap; gap:4px; }
+.asg-chip { font-size:10.5px; line-height:1.5; padding:1px 7px; border-radius:999px; max-width:100%;
+  border:1px solid rgba(140,150,170,.3); background:rgba(140,150,170,.1); color:#7a8699; }
+.asg-chip.on { border-color:rgba(139,108,232,.5); background:rgba(139,108,232,.12); color:#6b4fd8; font-weight:700; }
+.asg-slider { display:flex; align-items:center; gap:8px; }
+.asg-slider input[type=range] { -webkit-appearance:none; appearance:none; flex:1 1 auto; min-width:0; height:4px;
+  border-radius:999px; outline:none; cursor:pointer;
+  background:linear-gradient(90deg,rgba(87,199,245,.9),rgba(139,108,232,.9)); }
+.asg-slider input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:13px; height:13px; border-radius:50%;
+  background:#fff; border:2px solid #8b6ce8; box-shadow:0 1px 4px rgba(24,46,82,.26); cursor:pointer; }
+.asg-slider input[type=range]:disabled { background:rgba(150,165,190,.3); cursor:not-allowed; }
+.asg-slider input[type=range]:disabled::-webkit-slider-thumb { border-color:#c3ccd9; box-shadow:none; }
+.asg-lv-lab { flex:0 0 auto; min-width:26px; text-align:center; font:700 10.5px/1 var(--font-mono); color:#6b4fd8; }
+.asg-num { flex:0 0 46px; width:46px; height:24px; text-align:center; font:700 11.5px/1 var(--font-mono);
+  color:#253449; border-radius:7px; border:1px solid rgba(45,123,194,.26); background:#fff; }
+.asg-num:focus { outline:none; border-color:#2d7bc2; box-shadow:0 0 0 3px rgba(87,199,245,.22); }
+.asg-num:disabled { background:rgba(150,165,190,.1); color:#b3bdcc; }
+.asg-desc-btn { margin-top:3px; font-size:10.5px; color:#2d7bc2; cursor:pointer; user-select:none; }
+.asg-desc-box { margin-top:4px; font-size:11px; line-height:1.65; white-space:pre-wrap;
+  padding:7px 9px; border-radius:7px; background:rgba(45,123,194,.07); color:#3d4a5c; }
+.asg-fold { margin:7px 15px 0; border-radius:9px; border:1px solid rgba(45,123,194,.25); background:rgba(45,123,194,.05); }
+.asg-fold > summary { padding:7px 11px; font-size:11.5px; font-weight:700; color:#2d7bc2; cursor:pointer; list-style:none; }
+.asg-fold > summary::-webkit-details-marker { display:none; }
+.asg-fold > summary::before { content:'▸ '; }
+.asg-fold[open] > summary::before { content:'▾ '; }
+.asg-fold .body { padding:0 11px 9px; font-size:11.5px; line-height:1.75; color:#3d4a5c; }
 .asg-tier-tag { display:inline-block; margin-left:7px; padding:1px 6px; border-radius:6px; font-size:11px;
   color:#9a7ad0; background:rgba(150,110,220,.14); border:1px solid rgba(150,110,220,.35); }
 .asg-side-hint { padding:6px 15px 0; font-size:11.5px; line-height:1.6; color:#8fa0b6; }
@@ -639,6 +732,7 @@ html, body {
 .asg-side-tag.me { color:#2f7d4f; background:rgba(60,190,120,.14); border:1px solid rgba(60,190,120,.35); }
 .asg-side-tag.foe { color:#b23b3b; background:rgba(230,90,90,.13); border:1px solid rgba(230,90,90,.32); }
 .asg-side-tag.new { color:#8b93a7; background:rgba(140,150,170,.12); border:1px solid rgba(140,150,170,.28); }
+.asg-side-tag.wip { color:#a8630a; background:rgba(217,119,6,.13); border:1px solid rgba(217,119,6,.30); }
 </style>
 </head>
 <body>
@@ -664,7 +758,6 @@ html, body {
 
       <div class="header-actions">
         <div class="dirty-indicator" id="dirty"><span class="dirty-dot"></span><span id="dirtyText">已保存</span></div>
-        <span id="toast"></span>
         <button class="btn btn-ghost" id="reload">重新载入</button>
         <button class="btn btn-save" id="save">保存并应用</button>
       </div>
@@ -682,6 +775,9 @@ html, body {
 
   <section class="view-pane active" id="pane"></section>
 </div>
+
+<!-- 悬浮提示条：挪到页面顶层，不进页头，不参与页头布局 -->
+<span id="toast" role="status" aria-live="polite"></span>
 
 <script>
 const TABS = [
@@ -713,7 +809,7 @@ function defaultScope(){
   SCOPE_KINDS.forEach(([k])=>{ s[k] = {me:{mode:'global',names:[]}, foe:{mode:'global',names:[]}}; });
   return s;
 }
-let cfg = {cap:{}, turn:{}, custom:[], mul:{player:[],enemy:[]}, units:{persons:[],foes:[],bosses:[]}, weak:{foe:-1,boss:-1}, keep:[], passive:[], gift:[], dotDouble:false, challenge:false, scope:defaultScope(), passiveScan:true, passiveDeps:true, passiveDepsStack:1};
+let cfg = {cap:{}, turn:{}, custom:[], mul:{player:[],enemy:[]}, units:{persons:[],foes:[],bosses:[]}, weak:{foe:-1,boss:-1}, suffer:{on:false, atk:0, def:0, clash:0, final:0, taken:100, dr:100, hp:{foe:100,boss:100}, dmg:{foe:100,boss:100}}, keep:[], passive:[], gift:[], dotDouble:false, challenge:false, scope:defaultScope(), passiveScan:true, passiveDeps:true, passiveDepsStack:1};
 let seen = {units:[], foeUnits:[], bossSeen:[], bossBuffs:[], passives:[], buffValues:[], liveUnits:[]};
 let activeTab = 'main';
 let dirty = false;
@@ -783,30 +879,53 @@ function badgeCount(tab){
     n += (cfg.passive||[]).filter(c=>String(c.id||'').trim() && c.on).length;
     if((cfg.weak.foe||-1)>=0) n++;
     if((cfg.weak.boss||-1)>=0) n++;
+    if(cfg.suffer && cfg.suffer.on) n++;
     return n;
   }
   return tierCount('me') + tierCount('foe') + tierCount('boss') + (cfg.mul.player||[]).length + (cfg.mul.enemy||[]).length + (cfg.dotDouble ? 1 : 0);
 }
+/* 标签栏只在首次（或结构真的变了）时建一次，之后只改 active / 角标文字。
+   以前每次渲染都 innerHTML='' 再重建：节点全换 → 点击态、焦点丢失，
+   角标宽度一变整排标签跟着挪位，看起来就是标签在「瞬移」 */
 function buildTabs(){
   const host = document.getElementById('tabs');
-  host.innerHTML = '';
-  TABS.forEach(t=>{
-    const b = document.createElement('button');
-    b.className = 'nav-tab' + (activeTab===t.k ? ' active' : '');
-    b.dataset.tab = t.k;
-    b.textContent = t.label;
-    const badge = document.createElement('span');
-    badge.className = 'tab-badge' + (t.badge ? ' '+t.badge : '');
-    badge.textContent = badgeCount(t.k);
-    b.appendChild(badge);
-    b.addEventListener('click', ()=>{
-      if(activeTab===t.k) return;
-      activeTab = t.k;
-      buildTabs();
-      buildPane();
-      if(location.hash !== '#'+t.k) history.replaceState(null,'','#'+t.k);
+  if(!host) return;
+  const shapeOk = host.children.length === TABS.length
+    && TABS.every((t,i)=> host.children[i] && host.children[i].dataset.tab === t.k);
+  if(!shapeOk){
+    const frag = document.createDocumentFragment();
+    TABS.forEach(t=>{
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'nav-tab';
+      b.dataset.tab = t.k;
+      b.textContent = t.label;
+      const badge = document.createElement('span');
+      badge.className = 'tab-badge' + (t.badge ? ' '+t.badge : '');
+      badge.textContent = badgeCount(t.k);
+      b.appendChild(badge);
+      b.addEventListener('click', ()=>{
+        if(activeTab===t.k) return;
+        activeTab = t.k;
+        buildTabs();
+        buildPane(true);
+        if(location.hash !== '#'+t.k) history.replaceState(null,'','#'+t.k);
+      });
+      frag.appendChild(b);
     });
-    host.appendChild(b);
+    host.replaceChildren(frag);
+  }
+  TABS.forEach((t,i)=>{
+    const b = host.children[i];
+    if(!b) return;
+    const on = activeTab===t.k;
+    if(b.classList.contains('active') !== on) b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+    const badge = b.querySelector('.tab-badge');
+    if(!badge) return;
+    badge.className = 'tab-badge' + (t.badge ? ' '+t.badge : '');
+    const txt = String(badgeCount(t.k));
+    if(badge.textContent !== txt) badge.textContent = txt;
   });
 }
 function refreshBadges(){
@@ -1069,7 +1188,6 @@ function mainPane(){
   wrap.style.display = 'flex';
   wrap.style.flexDirection = 'column';
   wrap.style.gap = '12px';
-  wrap.appendChild(challengeRow());
   wrap.appendChild(dotDoubleRow());
   const grid = document.createElement('div');
   grid.className = 'tier-grid';
@@ -1108,38 +1226,6 @@ function dotDoubleRow(){
     btn.textContent = cfg.dotDouble ? '已开启' : '已关闭';
     refreshBadges(); markDirty();
     toast(cfg.dotDouble ? 'dot 施加翻倍已开启，记得「保存并应用」' : 'dot 施加翻倍已关闭，记得「保存并应用」');
-  });
-
-  row.appendChild(bar); row.appendChild(body); row.appendChild(btn);
-  return row;
-}
-
-/* ── 挑战模式（反向强化） ───────────────── */
-function challengeRow(){
-  const row = document.createElement('div');
-  row.className = 'chal-row';
-
-  const bar = document.createElement('span');
-  bar.className = 'accent-bar red';
-
-  const body = document.createElement('div');
-  body.className = 'chal-text';
-  const tt = document.createElement('div');
-  tt.className = 'buff-name';
-  tt.innerHTML = '挑战模式（反向强化）<small>开启后 player= 的效果改作用到敌方、enemy= 的效果改作用到我方，白名单随反方向取（我方单位改用 foes 名单）</small>';
-  body.appendChild(tt);
-
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.id = 'chalToggle';
-  btn.className = 'pill' + (cfg.challenge ? ' on' : '');
-  btn.textContent = cfg.challenge ? '已开启' : '已关闭';
-  btn.addEventListener('click', ()=>{
-    cfg.challenge = !cfg.challenge;
-    btn.classList.toggle('on', cfg.challenge);
-    btn.textContent = cfg.challenge ? '已开启' : '已关闭';
-    refreshBadges(); markDirty();
-    toast(cfg.challenge ? '挑战模式已开启，记得「保存并应用」' : '挑战模式已关闭，记得「保存并应用」');
   });
 
   row.appendChild(bar); row.appendChild(body); row.appendChild(btn);
@@ -1193,6 +1279,170 @@ function weakRow(key, label, accent, note){
 
   row.appendChild(bar); row.appendChild(body); row.appendChild(inp);
   return row;
+}
+
+/* ── 敌方苦难（镜牢维度：等级 / 威力 / 体力 / 伤害 / 我方承伤 / 敌方减伤） ───────── */
+function sufferBlank(){
+  return {on:false, atk:0, def:0, clash:0, final:0, taken:100, dr:100, hp:{foe:100,boss:100}, dmg:{foe:100,boss:100}};
+}
+
+/* 把任意来源（默认值 / 配置台回读 / 预设）的 suffer 归一成完整结构 */
+function sufferEnsure(src){
+  const s = (src && typeof src==='object') ? src : sufferBlank();
+  ['atk','def','clash','final'].forEach(k=>{
+    const n = parseInt(s[k],10);
+    s[k] = isNaN(n) ? 0 : n;
+  });
+  const t = parseInt(s.taken,10);
+  s.taken = isNaN(t) ? 100 : t;
+  const d = parseInt(s.dr,10);
+  s.dr = isNaN(d) ? 100 : d;
+  if(!s.hp || typeof s.hp!=='object') s.hp = {foe:100,boss:100};
+  if(!s.dmg || typeof s.dmg!=='object') s.dmg = {foe:100,boss:100};
+  ['foe','boss'].forEach(side=>{
+    ['hp','dmg'].forEach(g=>{
+      const n = parseInt(s[g][side],10);
+      s[g][side] = isNaN(n) ? 100 : n;
+    });
+  });
+  s.on = !!s.on;
+  return s;
+}
+
+/* 通用行：标签 + 说明 + 数字框 */
+function sufferRowBase(o){
+  const row = document.createElement('div');
+  row.style.display='flex'; row.style.alignItems='center'; row.style.gap='12px';
+  row.style.padding='9px 15px'; row.style.borderRadius='9px';
+  row.style.background='var(--tile-bg)'; row.style.border='1px solid var(--tile-border)';
+
+  const bar = document.createElement('span');
+  bar.className = 'accent-bar ' + o.accent;
+
+  const body = document.createElement('div');
+  body.style.flex='1'; body.style.minWidth='0';
+  const tt = document.createElement('div');
+  tt.className = 'buff-name';
+  tt.innerHTML = esc(o.label) + '<small>' + esc(o.note) + '</small>';
+  body.appendChild(tt);
+
+  const inp = document.createElement('input');
+  inp.className = 'num-input';
+  inp.type = 'text'; inp.inputMode = 'numeric';
+  inp.placeholder = o.placeholder;
+  inp.value = String(o.value);
+  inp.title = o.title;
+  inp.style.width = '104px';
+  inp.addEventListener('input', ()=>{
+    const raw = inp.value.trim();
+    let n;
+    if(raw==='' || raw==='-') n = o.def;
+    else {
+      n = parseInt(raw,10);
+      if(isNaN(n)) n = o.def;
+      else { if(n<o.min) n = o.min; if(n>o.max) n = o.max; }
+    }
+    o.set(n);
+    markDirty(); refreshBadges();
+  });
+
+  row.appendChild(bar); row.appendChild(body); row.appendChild(inp);
+  return row;
+}
+
+/* 敌方等级/威力：整数增量，0 = 不干预 */
+function sufferLvRow(field, label, accent, note){
+  const s = cfg.suffer || sufferBlank();
+  const cur = s[field];
+  return sufferRowBase({
+    label: label, note: note, accent: accent,
+    value: (cur===undefined||cur===null) ? 0 : cur,
+    placeholder: '0', min: -999, max: 999, def: 0,
+    title: '0 = 不干预；正数 = 敌方该项上浮 N；负数 = 敌方该项下调 N；留空 = 0',
+    set: (n)=>{ cfg.suffer = sufferEnsure(cfg.suffer); cfg.suffer[field] = n; }
+  });
+}
+
+/* 敌方减伤：百分比，100 = 不变（80 = 敌方受到的伤害降到 80%，即减伤 20%） */
+function sufferDrRow(label, accent, note){
+  const s = cfg.suffer || sufferBlank();
+  const cur = s.dr;
+  return sufferRowBase({
+    label: label, note: note, accent: accent,
+    value: (cur===undefined||cur===null) ? 100 : cur,
+    placeholder: '100', min: 1, max: 1000, def: 100,
+    title: '100 = 不变；80 = 敌方受到的伤害降到 80%（减伤 20%）；120 = 敌方更脆（多受 20%）；留空 = 100（不干预）',
+    set: (n)=>{ cfg.suffer = sufferEnsure(cfg.suffer); cfg.suffer.dr = n; }
+  });
+}
+
+/* 分档百分比：体力上限 / 技能伤害 */
+function sufferRow(side, field, label, accent, note){
+  const s = cfg.suffer || sufferBlank();
+  const grp = s[field] || {};
+  const cur = grp[side];
+  return sufferRowBase({
+    label: label, note: note, accent: accent,
+    value: (cur===undefined||cur===null) ? 100 : cur,
+    placeholder: '100', min: 1, max: 999, def: 100,
+    title: '100 = 不变；125 = 体力上限 +25%；120 = 技能伤害 +20%；留空 = 100（不干预）',
+    set: (n)=>{ cfg.suffer = sufferEnsure(cfg.suffer); cfg.suffer[field][side] = n; }
+  });
+}
+
+function sufferPane(){
+  const p = document.createElement('div');
+  p.className = 'glass-panel';
+  p.appendChild(headEl('敌方苦难',
+    '按镜牢苦难的真实维度给敌方加码：攻击等级、防御等级、拼点威力、最终威力逐项上浮，另加体力上限、技能伤害的分档放大，以及敌我两侧的伤害系数（我方承伤、敌方减伤）。四项等级/威力只在镜像战斗内生效，战斗结束即恢复原状。配置键：suffer.on、suffer.atk / def / clash / final、suffer.foe.hp / dmg、suffer.boss.hp / dmg、suffer.taken、suffer.dr',
+    'violet', null));
+
+  const sw = document.createElement('div');
+  sw.className = 'chal-row';
+  const bar = document.createElement('span');
+  bar.className = 'accent-bar violet';
+  const body = document.createElement('div');
+  body.className = 'chal-text';
+  const tt = document.createElement('div');
+  tt.className = 'buff-name';
+  tt.innerHTML = '苦难总开关<small>开启后下面的等级、威力、体力、伤害、减伤才对敌方生效；关闭 = 完全不动敌方数值</small>';
+  body.appendChild(tt);
+
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.id = 'sufferToggle';
+  btn.className = 'pill' + (cfg.suffer && cfg.suffer.on ? ' on' : '');
+  btn.textContent = (cfg.suffer && cfg.suffer.on) ? '已开启' : '已关闭';
+  btn.addEventListener('click', ()=>{
+    cfg.suffer = sufferEnsure(cfg.suffer);
+    cfg.suffer.on = !cfg.suffer.on;
+    btn.classList.toggle('on', cfg.suffer.on);
+    btn.textContent = cfg.suffer.on ? '已开启' : '已关闭';
+    refreshBadges(); markDirty();
+    toast(cfg.suffer.on ? '敌方苦难已开启，记得「保存并应用」' : '敌方苦难已关闭，记得「保存并应用」');
+  });
+
+  sw.appendChild(bar); sw.appendChild(body); sw.appendChild(btn);
+  p.appendChild(sw);
+
+  const box = document.createElement('div');
+  box.style.display='grid'; box.style.gap='9px'; box.style.marginTop='2px';
+  box.appendChild(sufferLvRow('atk',   '敌方 · 攻击等级', 'violet', '攻击等级 +N：敌方技能的攻击等级整体上浮，威力随之抬高（0 = 不干预）'));
+  box.appendChild(sufferLvRow('def',   '敌方 · 防御等级', 'violet', '防御等级 +N：敌方防御等级整体上浮，同等威力更难打穿（0 = 不干预）'));
+  box.appendChild(sufferLvRow('clash', '敌方 · 拼点威力', 'violet', '拼点威力 +N：敌方每次拼点的硬币威力上浮（0 = 不干预）'));
+  box.appendChild(sufferLvRow('final', '敌方 · 最终威力', 'violet', '最终威力 +N：敌方结算前的最终威力上浮（0 = 不干预）'));
+  box.appendChild(sufferDrRow('敌方 · 减伤', 'red', '我方打敌方时的伤害百分比：100 = 不变，80 = 敌方受到的伤害降到 80%（减伤 20%），与 foe/boss 档位无关（战斗内生效）'));
+  box.appendChild(sufferRow('foe',  'hp',  '普通敌方 · 体力上限', 'red',    '体力上限按百分比放大：125 = +25%'));
+  box.appendChild(sufferRow('foe',  'dmg', '普通敌方 · 技能伤害', 'red',    '技能伤害按百分比放大：120 = +20%'));
+  box.appendChild(sufferRow('boss', 'hp',  'BOSS · 体力上限',     'violet', '体力上限按百分比放大：125 = +25%'));
+  box.appendChild(sufferRow('boss', 'dmg', 'BOSS · 技能伤害',     'violet', '技能伤害按百分比放大：120 = +20%'));
+  p.appendChild(box);
+
+  const lg = document.createElement('div');
+  lg.className = 'legend';
+  lg.innerHTML = '<span><b>0</b> 等级/威力不干预</span><span><b>+N</b> 敌方等级/威力上浮</span><span><b>100</b> 不变</span><span><b>80</b> 敌方减伤 20%</span><span><b>120</b> 技能伤害 +20%</span><span><b>关</b> 完全不干预</span>';
+  p.appendChild(lg);
+  return p;
 }
 
 function keepPane(){
@@ -1424,6 +1674,9 @@ function keepPane(){
   lg2.innerHTML = '<span><b>100</b> 不变</span><span><b>50</b> 只吃一半</span><span><b>0</b> 完全免疫</span><span><b>留空</b> 不干预</span>';
   p2.appendChild(lg2);
   wrap.appendChild(p2);
+
+  /* 敌方苦难 */
+  wrap.appendChild(sufferPane());
   return wrap;
 }
 
@@ -3813,39 +4066,85 @@ function toggle(arr, v){
   if(i>=0) arr.splice(i,1); else arr.push(v);
 }
 
-function buildPane(){
-  const host = document.getElementById('pane');
-  host.innerHTML = '';
-  if(activeTab==='bossbuff') host.appendChild(bossBuffPane());
-  else if(activeTab==='keep') host.appendChild(keepPane());
-  else if(activeTab==='assign') host.appendChild(assignPane());
-  else host.appendChild(mainPane());
-  host.classList.remove('active');
-  void host.offsetWidth;
-  host.classList.add('active');
+/* 面板体：只负责把当前 tab 的骨架造出来（游离节点，先不碰在页面里的 DOM） */
+function paneBodyEl(){
+  if(activeTab==='bossbuff') return bossBuffPane();
+  if(activeTab==='keep') return keepPane();
+  if(activeTab==='assign') return assignPane();
+  return mainPane();
+}
+/* 分区列表内容：pane 骨架里的 #bossRows / #unitMe / #keepRows … 由这些函数填充 */
+function fillPaneRows(){
   if(activeTab==='bossbuff') buildBossRows();
   else if(activeTab==='keep'){ buildKeepRows(); buildPassiveRows(); buildBuffValueRows(); }
   else if(activeTab==='assign') paintAssignLists();
   else buildUnits();
 }
 
-/* 重建整个 pane 会把内部滚动条（.brow-scroll）和页面滚动条一起打回顶部：
-   重建前先记位置，重建后（含动画帧后）贴回去 */
+let _paneAnim = null;
+
+/* animate=true 只在「用户点标签切换」时传：
+   以前切 tab 是 host.classList.remove('active') + 强制 reflow + add('active')，
+   而 .view-pane 的基础样式是 display:none —— 摘掉 active 的那一瞬间整个面板从文档流消失，
+   文档高度塌到只剩页头，滚动条被浏览器夹回顶部，再挂回来时就表现为"整块空白 + 页面瞬移"。
+   现在 active 永不摘掉，改成一次性 replaceChildren 换内容，入场动画只作用在新内容的
+   opacity/transform 上（不改变文档高度），滚动位置自然稳住 */
+function buildPane(animate){
+  const host = document.getElementById('pane');
+  if(!host) return;
+  const body = paneBodyEl();
+  host.replaceChildren(body);
+  fillPaneRows();
+  if(!animate) return;
+  try{
+    if(_paneAnim && _paneAnim.cancel) _paneAnim.cancel();
+    if(body && body.animate){
+      _paneAnim = body.animate(
+        [{opacity:0, transform:'translateY(8px)'}, {opacity:1, transform:'translateY(0)'}],
+        {duration:260, easing:'cubic-bezier(0.22, 1, 0.36, 1)'}
+      );
+    }
+  }catch(e){ _paneAnim = null; }
+}
+
+/* 重建整个 pane 会把内部滚动条和页面滚动条一起打回顶部：重建前先记位置，重建后贴回去。
+   以前这里只认 .brow-scroll，指派页的 .asg-grid 不在名单里，一保存卡片区就被打回顶部，
+   看着就像「页面没跟着我走」；现在改成把 pane 里凡是真能滚的 overflow 容器全记下来。 */
+function paneScrollEls(){
+  const out = [];
+  const pane = document.getElementById('pane');
+  if(!pane) return out;
+  const all = pane.querySelectorAll('*');
+  for(let i = 0; i < all.length; i++){
+    const el = all[i];
+    let oy = '';
+    try{ oy = getComputedStyle(el).overflowY; }catch(e){ continue; }
+    if(oy !== 'auto' && oy !== 'scroll') continue;
+    if(el.scrollHeight - el.clientHeight <= 1) continue;
+    out.push(el);
+  }
+  return out;
+}
+function scrollSig(el){
+  return (el.id || '') + '|' + (el.className || '');
+}
 function scrollSnapshot(){
-  const map = { win: 0, lists: {} };
+  const map = { win: 0, lists: [] };
   try{
     const w = document.scrollingElement || document.documentElement;
     map.win = (w && w.scrollTop) || window.scrollY || 0;
   }catch(e){}
-  Array.prototype.slice.call(document.querySelectorAll('#pane .brow-scroll')).forEach((el,i)=>{
-    const key = el.id || ('i'+i);
-    map.lists[key] = el.scrollTop || 0;
-  });
+  try{
+    paneScrollEls().forEach(el=>{
+      if(!el.scrollTop) return;
+      map.lists.push({ sig: scrollSig(el), top: el.scrollTop });
+    });
+  }catch(e){}
   return map;
 }
 function scrollRestore(map){
   if(!map) return;
-  const doIt = ()=>{
+  const doWin = ()=>{
     try{
       if(map.win){
         const w = document.scrollingElement || document.documentElement;
@@ -3853,16 +4152,28 @@ function scrollRestore(map){
         window.scrollTo(0, map.win);
       }
     }catch(e){}
-    Array.prototype.slice.call(document.querySelectorAll('#pane .brow-scroll')).forEach((el,i)=>{
-      const key = el.id || ('i'+i);
-      const v = map.lists[key];
-      if(v) el.scrollTop = v;
-    });
   };
-  requestAnimationFrame(()=>{ doIt(); requestAnimationFrame(doIt); });
-  setTimeout(doIt, 300);
+  const doLists = ()=>{
+    try{
+      const pool = {};
+      paneScrollEls().forEach(el=>{
+        const k = scrollSig(el);
+        (pool[k] = pool[k] || []).push(el);
+      });
+      (map.lists || []).forEach(item=>{
+        const arr = pool[item.sig];
+        if(!arr || !arr.length) return;
+        const el = arr.shift();
+        if(el.scrollTop !== item.top) el.scrollTop = item.top;
+      });
+    }catch(e){}
+  };
+  requestAnimationFrame(()=>{ doWin(); doLists(); requestAnimationFrame(()=>{ doWin(); doLists(); }); });
+  /* 迟几拍只补内部列表，不再回写页面滚动，免得把用户这期间自己滚的位置拽回去 */
+  setTimeout(doLists, 120);
+  setTimeout(doLists, 380);
+  setTimeout(doLists, 900);
 }
-
 /* 用户正在动手（有未保存改动 / 正在输入 / 选人面板开着）时，别去重建 DOM 抢人 */
 function userBusy(){
   if(dirty) return true;
@@ -3876,10 +4187,20 @@ function userBusy(){
   return false;
 }
 
-function render(keepScroll){
+function render(keepScroll, animate){
   const snap = keepScroll ? scrollSnapshot() : null;
-  buildTabs(); buildPresetBar(); buildPane();
+  buildTabs(); buildPresetBar();
+  buildPane(animate === true);
   if(snap) scrollRestore(snap);
+}
+
+/* 采集类数据变了（战斗中的 buff 数值、单位列表…）：只重填 pane 里的列表，
+   不重建 pane 骨架、不重播入场动画 —— 以前这条路径整页重建，8 秒一轮会闪一下 */
+function refreshPaneData(){
+  const snap = scrollSnapshot();
+  fillPaneRows();
+  refreshBadges();
+  scrollRestore(snap);
 }
 
 /* ── 被动 / Buff 指派：全量目录 → 指定人格 ─────────────── */
@@ -3906,6 +4227,10 @@ let asgGiftCat = 'all';
 let asgGiftLimit = 120;
 /* 升级档筛选：all=全部 / t1~t4=等级档 / p1=只能到＋ / p2=能到＋＋（等级与升档筛选只落在能升级的饰品上） */
 let asgGiftUp = 'all';
+
+/* 指派页当前铺哪一档卡片：gift=饰品 / passive=被动 / buff=buff */
+let asgType = 'gift';
+
 
 async function loadCatalog(force){
   if(catalogBusy) return false;
@@ -4285,78 +4610,102 @@ function asgDepInfo(desc){
 }
 
 function asgPassiveRow(it){
-  const row = document.createElement('div');
   const cur = asgFindPassive(it.id);
   const on = !!(cur && cur.on);
-  row.className = 'brow' + (on ? ' set' : '');
-  row.style.gridTemplateColumns = '26px minmax(0,1fr) minmax(160px, 240px)';
-  row.style.alignItems = 'center';
+  const card = document.createElement('div');
+  card.className = 'asg-card' + (on ? ' set' : '');
 
   const chk = document.createElement('input');
   chk.type = 'checkbox';
   chk.className = 'asg-chk';
   chk.checked = on;
   chk.title = '勾上 = 给这条被动开 passive.' + it.id + '=1';
-  row.appendChild(chk);
+
+  const head = document.createElement('div');
+  head.className = 'asg-card-head';
+  head.appendChild(asgTextIcon('被', it.name));
+
+  const main = document.createElement('div');
+  main.className = 'asg-card-main';
 
   const nm = document.createElement('div');
-  nm.className = 'bname';
+  nm.className = 'asg-card-name';
+  nm.textContent = it.name;
+  if(it.desc) nm.title = it.desc;
+  main.appendChild(nm);
+
   /* 有确定归属（人格 / BOSS / 杂兵）就不用再拿 Lang 分片名充数，Passive-a1c971 这种没有信息量 */
   const _hasOwn = !!(it.per || it.abn || it.foe);
-  nm.innerHTML = '<div class="t">' + esc(it.name) + '</div><div class="s">#' + esc(it.id)
-    + ((it.src && !_hasOwn) ? (' · <span style="opacity:.55">Lang: ' + esc(it.src) + '</span>') : '') + '</div>';
-  if(it.desc) nm.title = it.desc;
+  const sub = document.createElement('div');
+  sub.className = 'asg-card-sub';
+  sub.textContent = '#' + it.id + ((it.src && !_hasOwn) ? (' · Lang: ' + it.src) : '');
+  sub.title = sub.textContent;
+  main.appendChild(sub);
+
   /* 效果说明：默认收起，展开状态按 ID 记，重建列表不会回缩 */
   if(it.desc){
     const dbtn = document.createElement('div');
-    dbtn.className = 's';
-    dbtn.style.cssText = 'font-size:11px;color:#2d7bc2;cursor:pointer;user-select:none;white-space:normal;overflow:visible;text-overflow:clip;margin-top:3px;';
+    dbtn.className = 'asg-desc-btn';
     const dbox = document.createElement('div');
-    dbox.style.cssText = 'font-size:11px;line-height:1.65;white-space:pre-wrap;padding:7px 9px;border-radius:6px;background:rgba(45,123,194,0.07);color:#3d4a5c;margin-top:4px;';
+    dbox.className = 'asg-desc-box';
     dbox.textContent = String(it.desc);
     const _syncDesc = ()=>{
       const _on = !!asgDescOpen[it.id];
-      dbtn.textContent = _on ? '▴ 收起效果说明' : '▾ 效果说明：这条被动到底干什么';
+      dbtn.textContent = _on ? '▴ 收起效果说明' : '▾ 效果说明';
       dbox.style.display = _on ? 'block' : 'none';
     };
     dbtn.addEventListener('click', ()=>{ asgDescOpen[it.id] = !asgDescOpen[it.id]; _syncDesc(); });
     _syncDesc();
-    nm.appendChild(dbtn);
-    nm.appendChild(dbox);
+    main.appendChild(dbtn);
+    main.appendChild(dbox);
   }
 
-  /* 依赖体检标签：这条被动挂上去到底能不能跑，一眼能看出来 */
+  head.appendChild(main);
+  head.appendChild(chk);
+  card.appendChild(head);
+
+  /* 依赖体检标签：这条被动挂上去到底能不能跑，一眼能看出来（多出来的收进「＋N 项」） */
   const depTags = asgDepInfo(it.desc);
   if(depTags.length){
     const depBox = document.createElement('div');
-    depBox.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;';
-    depTags.forEach(t=>{
+    depBox.className = 'asg-card-tags';
+    depTags.slice(0, 2).forEach(t=>{
       const chip = document.createElement('span');
-      chip.style.cssText = 'font-size:10.5px;line-height:1.55;padding:1px 6px;border-radius:999px;border:1px solid ' + t.c + '44;background:' + t.c + '12;color:' + t.c + ';white-space:normal;max-width:100%;';
+      chip.className = 'asg-chip';
+      chip.style.color = t.c;
+      chip.style.borderColor = t.c + '55';
+      chip.style.background = t.c + '12';
       chip.textContent = t.t;
+      chip.title = t.t;
       depBox.appendChild(chip);
     });
-    nm.appendChild(depBox);
+    if(depTags.length > 2){
+      const rest = document.createElement('span');
+      rest.className = 'asg-chip';
+      rest.textContent = '＋' + (depTags.length - 2) + ' 项';
+      rest.title = depTags.slice(2).map(t=>t.t).join('\n');
+      depBox.appendChild(rest);
+    }
+    card.appendChild(depBox);
   }
 
-  /* 来源：这条被动到底是谁带的（哪个人格 / 哪个 BOSS），标在条目最底下 */
+  /* 来源：这条被动到底是谁带的（哪个人格 / 哪个 BOSS），标在卡片上 */
   const ownBox = ownerBoxOf({per:it.per, abn:it.abn, foe:it.foe});
-  if(ownBox) nm.appendChild(ownBox);
+  if(ownBox) card.appendChild(ownBox);
   else {
     /* 反查不到归属就明说，别留空白让人以为漏标了 */
     const nb = document.createElement('div');
-    nb.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;';
+    nb.className = 'asg-card-tags';
     const nc = document.createElement('span');
-    nc.style.cssText = 'font-size:10.5px;line-height:1.55;padding:1px 6px;border-radius:999px;border:1px solid #98a2b344;background:#98a2b312;color:#7a8699;white-space:normal;max-width:100%;';
-    nc.textContent = '来源未识别：不在任何人格 / 敌方单位 / BOSS 的被动表里';
+    nc.className = 'asg-chip';
+    nc.textContent = '来源未识别';
+    nc.title = '不在任何人格 / 敌方单位 / BOSS 的被动表里';
     nb.appendChild(nc);
-    nm.appendChild(nb);
+    card.appendChild(nb);
   }
 
-  row.appendChild(nm);
-
   const pcell = asgPersonCell(()=>asgFindPassive(it.id));
-  row.appendChild(pcell);
+  card.appendChild(pcell);
 
   chk.addEventListener('change', ()=>{
     const c = ensurePassive(it.id);
@@ -4365,84 +4714,111 @@ function asgPassiveRow(it){
       if(!c.name) c.name = it.name;
       if(asgTarget && splitPersons(c.persons).length===0) c.persons = asgTarget;
     }
-    row.classList.toggle('set', chk.checked);
+    card.classList.toggle('set', chk.checked);
     if(pcell._paint) pcell._paint();
     markDirty(); refreshBadges(); asgStatRefresh();
   });
-  return row;
+  return card;
 }
 
 function asgBuffRow(it){
-  const row = document.createElement('div');
   const cur = asgFindKeep(it.kw);
   const on = !!(cur && (cur.stack||0) > 0);
-  row.className = 'brow' + (on ? ' set' : '');
-  row.style.gridTemplateColumns = '26px minmax(0,1fr) 64px minmax(160px, 240px)';
-  row.style.alignItems = 'center';
+  const card = document.createElement('div');
+  card.className = 'asg-card' + (on ? ' set' : '');
 
   const chk = document.createElement('input');
   chk.type = 'checkbox';
   chk.className = 'asg-chk';
   chk.checked = on;
   chk.title = '勾上 = 让这个 buff 每回合给我方常驻（keep.' + it.kw + '）';
-  row.appendChild(chk);
 
-  const nm = document.createElement('div');
-  nm.className = 'bname';
+  const head = document.createElement('div');
+  head.className = 'asg-card-head';
   const title = it.cn || it.en || ('关键字 ' + it.kw);
-  const bits = [];
-  if(it.cn && it.en) bits.push(it.en);
-  const sideTag = it.side === 'me' ? '<span class="asg-side-tag me">人格</span>'
-    : (it.side === 'foe' ? '<span class="asg-side-tag foe">敌方</span>'
-    : '<span class="asg-side-tag new">未遇到</span>');
-  nm.innerHTML = '<div class="t">' + esc(title) + sideTag + '</div><div class="s">#' + esc(it.kw)
-    + (bits.length ? (' · ' + esc(bits.join(' '))) : '') + '</div>';
-  row.appendChild(nm);
+  head.appendChild(asgTextIcon('B', title));
 
-  const inp = document.createElement('input');
-  inp.className = 'num-input';
-  inp.type = 'text';
-  inp.inputMode = 'numeric';
-  inp.placeholder = '层数';
-  inp.value = on ? String(cur.stack) : '';
-  inp.disabled = !on;
-  inp.title = '每回合维持的层数 1-999';
-  inp.addEventListener('input', ()=>{
-    const raw = inp.value.trim();
-    let n = parseInt(raw, 10);
-    if(isNaN(n) || n < 1) n = 0;
-    else if(n > 999) n = 999;
-    const c = asgEnsureKeepFrom(it);
-    c.stack = n;
-    if(n > 0 && String(n) !== raw) inp.value = String(n);
-    if(n === 0){ chk.checked = false; inp.disabled = true; inp.value = ''; }
-    row.classList.toggle('set', n > 0);
-    if(pcell._paint) pcell._paint();
-    markDirty(); refreshBadges(); asgStatRefresh();
-  });
-  row.appendChild(inp);
+  const main = document.createElement('div');
+  main.className = 'asg-card-main';
+  const nm = document.createElement('div');
+  nm.className = 'asg-card-name';
+  nm.textContent = title;
+  const sideTag = document.createElement('span');
+  sideTag.className = 'asg-side-tag ' + (it.side === 'me' ? 'me' : (it.side === 'foe' ? 'foe' : 'new'));
+  sideTag.textContent = it.side === 'me' ? '人格' : (it.side === 'foe' ? '敌方' : '未遇到');
+  nm.appendChild(sideTag);
+  main.appendChild(nm);
+  const sub = document.createElement('div');
+  sub.className = 'asg-card-sub';
+  sub.textContent = '#' + it.kw + ((it.cn && it.en) ? (' · ' + it.en) : '');
+  sub.title = sub.textContent;
+  main.appendChild(sub);
+  head.appendChild(main);
+  head.appendChild(chk);
+  card.appendChild(head);
+
+  /* 层数：滑轨 + 数字框，两边同步；勾掉或填 0 就是关掉 */
+  const bar = document.createElement('div');
+  bar.className = 'asg-slider';
+  const range = document.createElement('input');
+  range.type = 'range';
+  range.min = '1'; range.max = '30'; range.step = '1';
+  range.value = String(Math.min(30, Math.max(1, on ? (cur.stack||6) : 6)));
+  range.disabled = !on;
+  range.title = '每回合维持的层数（拖一下自动挂上，松手生效）';
+  const num = document.createElement('input');
+  num.className = 'asg-num';
+  num.type = 'text';
+  num.inputMode = 'numeric';
+  num.placeholder = '0';
+  num.value = on ? String(cur.stack) : '';
+  num.disabled = !on;
+  num.title = '手填层数 1-999，填 0 / 清空 = 不挂';
+  bar.appendChild(range);
+  bar.appendChild(num);
+  card.appendChild(bar);
 
   const pcell = asgPersonCell(()=>asgFindKeep(it.kw));
-  row.appendChild(pcell);
+
+  const setStack = (n)=>{
+    if(isNaN(n) || n < 0) n = 0;
+    if(n > 999) n = 999;
+    const c = asgEnsureKeepFrom(it);
+    c.stack = n;
+    if(n > 0 && asgTarget && splitPersons(c.persons).length===0) c.persons = asgTarget;
+    chk.checked = n > 0;
+    card.classList.toggle('set', n > 0);
+    range.disabled = n <= 0;
+    num.disabled = n <= 0;
+    const rv = Math.min(30, Math.max(1, n));
+    if((parseInt(range.value,10) || 0) !== rv) range.value = String(rv);
+    const nv = n > 0 ? String(n) : '';
+    if(num.value !== nv) num.value = nv;
+    if(pcell._paint) pcell._paint();
+    markDirty(); refreshBadges(); asgStatRefreshLater();
+  };
+
+  range.addEventListener('input', ()=>{ setStack(parseInt(range.value,10)); });
+  num.addEventListener('input', ()=>{
+    let n = parseInt(num.value.trim(), 10);
+    if(isNaN(n) || n < 1) n = 0;
+    setStack(n);
+    if(n === 0) num.value = '';
+    else if(num.value !== String(n)) num.value = String(n);
+  });
 
   chk.addEventListener('change', ()=>{
     if(chk.checked){
       const c = asgEnsureKeepFrom(it);
       if((c.stack||0) < 1) c.stack = 6;
-      if(asgTarget && splitPersons(c.persons).length===0) c.persons = asgTarget;
-      inp.disabled = false;
-      inp.value = String(c.stack);
+      setStack(c.stack);
     }else{
-      const c = asgFindKeep(it.kw);
-      if(c) c.stack = 0;
-      inp.disabled = true;
-      inp.value = '';
+      setStack(0);
     }
-    row.classList.toggle('set', chk.checked);
-    if(pcell._paint) pcell._paint();
-    markDirty(); refreshBadges(); asgStatRefresh();
   });
-  return row;
+
+  card.appendChild(pcell);
+  return card;
 }
 
 /* ── 给饰品：把 E.G.O 饰品直接塞给我方 ─────────────── */
@@ -4518,102 +4894,227 @@ function asgGiftCats(){
   /* 固定按标签顺序排，一眼就能找到震颤 / 流血 / 突刺 / 烧伤 */
   return Object.keys(m).sort((a,b)=> (rank(a)-rank(b)) || (m[b]-m[a]) || a.localeCompare(b,'zh')).map(k=>({cat:k, n:m[k]}));
 }
-function asgGiftStatRefresh(){
-  const el = document.getElementById('asgGStat');
-  if(!el) return;
-  const all = asgGiftItems().length;
-  const on = (cfg.gift||[]).filter(c=>String(c.id==null?'':c.id).trim()).length;
-  el.textContent = '已给 ' + on + ' / 共 ' + all;
+/* 三档类型的「已挂 / 共」计数：一次遍历，同时喂给分区标题和顶部类型药丸 */
+function asgCounts(){
+  const pAll = asgPassiveItems();
+  const pOn = pAll.filter(it=>{ const c = asgFindPassive(it.id); return !!(c && c.on); }).length;
+  const bAll = asgBuffItems();
+  const bOn = bAll.filter(it=>{ const c = asgFindKeep(it.kw); return !!(c && (c.stack||0) > 0); }).length;
+  const gAll = asgGiftItems();
+  const gOn = (cfg.gift||[]).filter(c=>String(c.id==null?'':c.id).trim()).length;
+  return {passive:{on:pOn, total:pAll.length}, buff:{on:bOn, total:bAll.length}, gift:{on:gOn, total:gAll.length}};
 }
+function asgPillRefresh(c){
+  const bar = document.getElementById('asgTypeBar');
+  if(!bar) return;
+  const n = c || asgCounts();
+  ['gift','passive','buff'].forEach(k=>{
+    const el = bar.querySelector('[data-type="' + k + '"] .n');
+    if(el) el.textContent = n[k].on + '/' + n[k].total;
+  });
+}
+/* 拖滑轨会连发 input 事件，计数统一延后 160ms 算一次，别把 2700 条被动来回扫 */
+let asgStatT = 0, asgGiftStatT = 0;
+function asgStatRefreshLater(){
+  if(asgStatT) return;
+  asgStatT = setTimeout(()=>{ asgStatT = 0; asgStatRefresh(); }, 160);
+}
+function asgGiftStatRefreshLater(){
+  if(asgGiftStatT) return;
+  asgGiftStatT = setTimeout(()=>{ asgGiftStatT = 0; asgGiftStatRefresh(); }, 160);
+}
+function asgGiftStatRefresh(){
+  const c = asgCounts();
+  const el = document.getElementById('asgGStat');
+  if(el) el.textContent = '已给 ' + c.gift.on + ' / 共 ' + c.gift.total;
+  asgPillRefresh(c);
+}
+function asgStatRefresh(){
+  const c = asgCounts();
+  const ps = document.getElementById('asgPStat');
+  if(ps) ps.textContent = '已挂上 ' + c.passive.on + ' / 共 ' + c.passive.total;
+  const bs = document.getElementById('asgBStat');
+  if(bs) bs.textContent = '已常驻 ' + c.buff.on + ' / 共 ' + c.buff.total;
+  asgPillRefresh(c);
+}
+/* 卡片左侧的方块图标：没有图就用名字首字顶上，别留空白 */
+function asgTextIcon(ch, title){
+  const box = document.createElement('div');
+  box.className = 'asg-ico';
+  box.textContent = String(ch || '?');
+  if(title) box.title = String(title);
+  return box;
+}
+
+/* 半成品饰品登记：id -> 名字旁边那枚「半成品」标签的悬浮说明（说清哪条能力还没实装） */
+const ASG_GIFT_WIP = {
+  '9314': '「请遵从管制」半成品：93142（鞣制罪犯伤害）与 93144（管制员登场）暂未实装，当前生效的是 9314（打击命中减防）、93141（护盾伤害 +50%）、93143（RestrictDeniedExtreme）'
+};
+
 function asgGiftRow(it){
   const cur = asgFindGift(it.id);
   const on = !!cur;
-  const lv = (cur && cur.lv) ? parseInt(cur.lv,10) : 0;
+  const lv = (cur && cur.lv) ? (parseInt(cur.lv,10) || 0) : 0;
   const upOk = asgGiftUpOk(it);
-  const row = document.createElement('div');
-  row.className = 'brow' + (on ? ' set' : '');
-  row.style.gridTemplateColumns = '26px minmax(0,1fr) 70px';
-  row.style.alignItems = 'center';
+  const lvName = (n)=> (n === 1 ? '＋' : (n === 2 ? '＋＋' : '原样'));
+  const card = document.createElement('div');
+  card.className = 'asg-card' + (on ? ' set' : '');
 
   const chk = document.createElement('input');
   chk.type = 'checkbox';
   chk.className = 'asg-chk';
   chk.checked = on;
   chk.title = '勾上 = 把「' + it.name + '」塞给我方（gift.' + it.id + '=1）';
-  row.appendChild(chk);
 
-  const nm = document.createElement('div');
-  nm.className = 'bname';
-  const tierTag = (it.tier > 0)
-    ? '<span class="asg-tier-tag" title="游戏内的饰品等级档（TAG：TIER_' + it.tier + '）">T' + it.tier + '</span>'
-    : '';
-  nm.innerHTML = '<div class="bicon-box empty"></div><div class="bmain">'
-    + '<div class="t">' + esc(it.name) + tierTag
-    + (it.known ? '' : '<span class="asg-side-tag new">目录外</span>') + '</div>'
-    + '<div class="s">#' + esc(it.id) + ' · ' + esc((it.tags||[]).join(' · ')) + '</div></div>';
+  const head = document.createElement('div');
+  head.className = 'asg-card-head';
   /* 饰品图标：插件开局会把游戏里的饰品图标导到 web/gift/<id>.png，没导出（新饰品 / 活动饰品）就留虚线框 */
-  const gbox = nm.querySelector('.bicon-box');
-  if(gbox && /^\d+$/.test(it.id)){
+  const icon = document.createElement('div');
+  icon.className = 'asg-ico empty';
+  const ph = document.createElement('span');
+  ph.textContent = String(it.name || '?').trim().slice(0,1) || '?';
+  icon.appendChild(ph);
+  if(/^\d+$/.test(String(it.id))){
     const gimg = document.createElement('img');
-    gimg.className = 'bicon';
     gimg.alt = '';
     gimg.src = 'gift/' + it.id + '.png';
-    gimg.addEventListener('load', ()=>{ gbox.classList.remove('empty'); });
-    gimg.addEventListener('error', ()=>{ gimg.remove(); gbox.classList.add('empty'); });
-    gbox.appendChild(gimg);
+    gimg.addEventListener('load', ()=>{ icon.classList.remove('empty'); if(ph.parentNode) ph.parentNode.removeChild(ph); });
+    gimg.addEventListener('error', ()=>{ gimg.remove(); });
+    icon.appendChild(gimg);
   }
-  row.appendChild(nm);
+  head.appendChild(icon);
 
-  /* 能升级的饰品：等级 + ＋ / ＋＋ 档位（无 / ＋ / ＋＋，超出上限的档位置灰） */
-  const lvbar = upOk ? document.createElement('div') : null;
-  if(lvbar){
-    lvbar.className = 'asg-lvbar';
-    const lb = document.createElement('span');
-    lb.className = 'lb';
-    lb.textContent = '升级档';
-    lvbar.appendChild(lb);
-    [0, 1, 2].forEach(n=>{
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'asg-lvbtn' + (lv === n ? ' on' : '') + (n > it.up ? ' off' : '');
-      b.textContent = n === 0 ? '原样' : (n === 1 ? '＋' : '＋＋');
-      b.title = n === 0 ? '给了就是原样（不升档）'
-        : (n === 1 ? '给的时候就升到 ＋（gift.' + it.id + '.lv=1）' : '给的时候就升到 ＋＋（gift.' + it.id + '.lv=2）');
-      if(n > it.up){
-        b.disabled = true;
-        b.title = '这件饰品最高只能到 ' + (it.up === 1 ? '＋' : '＋＋');
-      }else{
-        b.addEventListener('click', ()=>{
-          const c = asgEnsureGiftFrom(it);
-          c.lv = n; c.on = true;
-          chk.checked = true;
-          row.classList.add('set');
-          st.textContent = '已给';
-          markDirty(); refreshBadges(); asgGiftStatRefresh(); paintAsgGiftList();
-        });
-      }
-      lvbar.appendChild(b);
+  const main = document.createElement('div');
+  main.className = 'asg-card-main';
+  const nm = document.createElement('div');
+  nm.className = 'asg-card-name';
+  nm.textContent = it.name;
+  if(it.tier > 0){
+    const tierTag = document.createElement('span');
+    tierTag.className = 'asg-tier-tag';
+    tierTag.textContent = 'T' + it.tier;
+    tierTag.title = '游戏内的饰品等级档（TAG：TIER_' + it.tier + '）';
+    nm.appendChild(tierTag);
+  }
+  if(!it.known){
+    const outTag = document.createElement('span');
+    outTag.className = 'asg-side-tag new';
+    outTag.textContent = '目录外';
+    nm.appendChild(outTag);
+  }
+  /* 半成品标记：能力没全实装的饰品，名字旁边直说清楚，别让人以为是自己没触发 */
+  const wipNote = ASG_GIFT_WIP[String(it.id)];
+  if(wipNote){
+    const wipTag = document.createElement('span');
+    wipTag.className = 'asg-side-tag wip';
+    wipTag.textContent = '半成品';
+    wipTag.title = wipNote;
+    nm.appendChild(wipTag);
+  }
+  main.appendChild(nm);
+  const sub = document.createElement('div');
+  sub.className = 'asg-card-sub';
+  sub.textContent = '#' + it.id;
+  sub.title = '#' + it.id;
+  main.appendChild(sub);
+  head.appendChild(main);
+  head.appendChild(chk);
+  card.appendChild(head);
+
+  const tags = (it.tags || []);
+  if(tags.length){
+    const tagBox = document.createElement('div');
+    tagBox.className = 'asg-card-tags';
+    tags.slice(0, 3).forEach(t=>{
+      const chip = document.createElement('span');
+      chip.className = 'asg-chip';
+      chip.textContent = t;
+      tagBox.appendChild(chip);
     });
-    nm.querySelector('.bmain').appendChild(lvbar);
+    if(tags.length > 3){
+      const rest = document.createElement('span');
+      rest.className = 'asg-chip';
+      rest.textContent = '＋' + (tags.length - 3);
+      rest.title = tags.slice(3).join(' · ');
+      tagBox.appendChild(rest);
+    }
+    card.appendChild(tagBox);
   }
 
   const st = document.createElement('span');
-  st.className = 'asg-stat';
-  st.textContent = on ? (lv > 0 ? (lv === 1 ? '已给＋' : '已给＋＋') : '已给') : '';
-  row.appendChild(st);
+  st.className = 'asg-chip on';
+  st.textContent = on ? ('已给' + (lv > 0 ? lvName(lv) : '')) : '';
+  st.style.display = on ? '' : 'none';
+
+  if(upOk){
+    /* 升档：滑轨 + 数字标签，0 = 原样 / 1 = ＋ / 2 = ＋＋（超出这件饰品上限的档位自动降回来） */
+    const bar = document.createElement('div');
+    bar.className = 'asg-slider';
+    const range = document.createElement('input');
+    range.type = 'range';
+    range.min = '0'; range.max = String(it.up); range.step = '1';
+    range.value = String(Math.min(it.up, lv));
+    range.disabled = !on;
+    range.title = '给的时候就升到这一档（这件最多 ' + lvName(it.up) + '）';
+    const num = document.createElement('input');
+    num.className = 'asg-num';
+    num.type = 'text';
+    num.inputMode = 'numeric';
+    num.placeholder = '0';
+    num.value = on ? String(lv) : '';
+    num.title = '手填档位：0 = 原样，1 = ＋，' + it.up + ' = ' + lvName(it.up) + '（这件最多 ' + lvName(it.up) + '）';
+    bar.appendChild(range);
+    bar.appendChild(num);
+    card.appendChild(bar);
+
+    const applyLv = (n, from)=>{
+      n = Math.max(0, Math.min(it.up, n));
+      const c = asgEnsureGiftFrom(it);
+      c.lv = n; c.on = true;
+      chk.checked = true;
+      card.classList.add('set');
+      range.disabled = false;
+      if(from !== 'range') range.value = String(n);
+      if(from !== 'num') num.value = String(n);
+      num.disabled = false;
+      st.textContent = '已给' + (n > 0 ? lvName(n) : '');
+      st.style.display = '';
+      markDirty(); refreshBadges(); asgGiftStatRefreshLater();
+    };
+
+    range.addEventListener('input', ()=>{
+      applyLv(parseInt(range.value,10) || 0, 'range');
+    });
+    range.addEventListener('change', ()=>{ paintAsgGiftList(); });
+
+    num.addEventListener('input', ()=>{
+      const digits = (num.value.match(/\d/g) || []).join('');
+      if(digits !== num.value) num.value = digits;
+      applyLv(digits === '' ? 0 : (parseInt(digits,10) || 0), 'num');
+    });
+    num.addEventListener('blur', ()=>{
+      const n = Math.max(0, Math.min(it.up, parseInt(num.value,10) || 0));
+      num.value = String(n);
+      applyLv(n, 'num');
+    });
+  }
+  /* 不可升级的饰品：不再渲染「不可升级」提示，卡片照原样显示，也不留空白占位 */
+
+  card.appendChild(st);
 
   chk.addEventListener('change', ()=>{
     if(chk.checked){
-      asgEnsureGiftFrom(it);
+      const c = asgEnsureGiftFrom(it);
+      if(!c.lv) c.lv = 0;
     }else{
       const c = asgFindGift(it.id);
       if(c){ const i = cfg.gift.indexOf(c); if(i >= 0) cfg.gift.splice(i,1); }
     }
-    row.classList.toggle('set', chk.checked);
-    st.textContent = chk.checked ? '已给' : '';
-    markDirty(); refreshBadges(); asgGiftStatRefresh(); paintAsgGiftSideBar();
+    card.classList.toggle('set', chk.checked);
+    markDirty(); refreshBadges(); asgGiftStatRefresh();
+    paintAsgGiftSideBar(); paintAsgGiftList();
   });
-  return row;
+  return card;
 }
 function paintAsgGiftSideBar(){
   const bar = document.getElementById('asgGiftSideBar');
@@ -4708,16 +5209,6 @@ function paintAsgGiftList(){
   paintAsgGiftSideBar();
 }
 
-function asgStatRefresh(){
-  const pAll = asgPassiveItems();
-  const pOn = pAll.filter(it=>{ const c = asgFindPassive(it.id); return !!(c && c.on); }).length;
-  const bAll = asgBuffItems();
-  const bOn = bAll.filter(it=>{ const c = asgFindKeep(it.kw); return !!(c && (c.stack||0) > 0); }).length;
-  const ps = document.getElementById('asgPStat');
-  if(ps) ps.textContent = '已挂上 ' + pOn + ' / 共 ' + pAll.length;
-  const bs = document.getElementById('asgBStat');
-  if(bs) bs.textContent = '已常驻 ' + bOn + ' / 共 ' + bAll.length;
-}
 
 function paintAssignLists(){
   const pHost = document.getElementById('asgPassiveRows');
@@ -4833,7 +5324,7 @@ function assignPane(){
   const wrap = document.createElement('div');
   wrap.style.display = 'flex'; wrap.style.flexDirection = 'column'; wrap.style.gap = '12px';
 
-  /* 顶部：说明 + 搜索 + 筛选 + 指派给 */
+  /* ── 顶部：说明 + 三个操作 + 依赖说明（可折叠）+ 搜索 / 只看已挂上 / 指派给 ── */
   const top = document.createElement('div');
   top.className = 'glass-panel';
 
@@ -4842,7 +5333,7 @@ function assignPane(){
   const refreshBtn = document.createElement('button');
   refreshBtn.className = 'btn';
   refreshBtn.textContent = '重读目录';
-  refreshBtn.title = '重新读一遍游戏 Lang 里的被动清单和全部 buff 关键字';
+  refreshBtn.title = '重新读一遍游戏 Lang 里的被动清单、buff 关键字和饰品清单';
   refreshBtn.addEventListener('click', async ()=>{
     refreshBtn.disabled = true;
     refreshBtn.textContent = '读取中…';
@@ -4857,6 +5348,7 @@ function assignPane(){
 
   /* 依赖补齐开关（和「我方被动」区那个是同一个配置项，两边都能切） */
   const aDeps = document.createElement('button');
+  aDeps.id = 'asgDepSwitch';
   aDeps.className = 'pill mini' + (cfg.passiveDeps === false ? '' : ' on');
   aDeps.textContent = cfg.passiveDeps === false ? '补依赖：关' : '补依赖：开';
   aDeps.title = '勾上的被动，描述里 [关键字] 提到的 buff 会自动补到挂着它的单位身上（dot 类不补）。关掉后只能自己手动往 buff 列表加';
@@ -4881,35 +5373,46 @@ function assignPane(){
   });
   acts.appendChild(aStack);
 
-  top.appendChild(headEl('被动 / Buff 指派',
-    '全部被动和全部 buff 都在这：勾上就写进配置，右侧「选人」单独指定人格，留空走全局白名单。'
-    + '每条被动下面带「依赖体检」标签：写「补依赖 N 个」的，挂上时会自动把那几个 buff 补到单位身上；写「本体+部位类」和「依赖专属技能」的，属于补不齐的那一档，效果会打折', 'violet', acts));
+  top.appendChild(headEl('被动 / Buff / 饰品 指派',
+    '全部被动、全部 buff 和全部 E.G.O 饰品都在这：上面三档切类型，一排药丸切分类，卡片上勾选就写进配置。'
+    + '卡片里的滑轨调层数（buff）或升档（能升级的饰品），数字框可以手填；「指派给」选定人格后，之后勾的被动 / buff 自动带上它', 'violet', acts));
 
-  /* 依赖自动补齐的常驻说明：直接写死在页面上，免得日后忘了这套机制怎么运作 */
-  const depNote = document.createElement('div');
-  depNote.style.cssText = 'margin:6px 0 8px;padding:8px 10px;border-radius:8px;border:1px solid rgba(45,123,194,0.25);background:rgba(45,123,194,0.06);font-size:11.5px;line-height:1.75;color:#3d4a5c;';
-  depNote.innerHTML = '<b>被动依赖自动补齐怎么算：</b>'
-    + '① 挂被动时读它的描述，把 [<i>EnglishKeyword</i>] 形式的词抓出来（中文方括号里的不算），'
-    + '② 能对上 buff 关键字的就给单位补上，层数按「补到 N 层」走，身上已经够层数的不动，'
-    + '③ dot 类（燃烧 / 出血 / 震颤 / 破裂 / 沉沦）一律不补——补到自己身上是自残不是增益，'
-    + '④ 每回合开始会再扫一遍，缺了补回来。'
+  /* 依赖自动补齐的常驻说明：折叠起来，不占版面，想核对时点开 */
+  const fold = document.createElement('details');
+  fold.className = 'asg-fold';
+  const fsm = document.createElement('summary');
+  fsm.textContent = '被动依赖自动补齐怎么算（点开看规则）';
+  fold.appendChild(fsm);
+  const fbody = document.createElement('div');
+  fbody.className = 'body';
+  fbody.innerHTML = '挂被动时读它的描述，把 [<i>EnglishKeyword</i>] 形式的词抓出来（中文方括号里的不算），'
+    + '能对上 buff 关键字的就给单位补上，层数按「补到 N 层」走，身上已经够层数的不动；'
+    + 'dot 类（燃烧 / 出血 / 震颤 / 破裂 / 沉沦）一律不补——补到自己身上是自残不是增益；每回合开始会再扫一遍，缺了补回来。'
     + '<br>补不齐的两类：含「部位」的被动（我方是单人单位，没有部位系统）、依赖专属技能的被动（挂被动不等于会放技能）。'
     + '关掉补齐时这些被动照样会挂上，只是没有燃料，等于空转。';
-  top.appendChild(depNote);
+  fold.appendChild(fbody);
+  top.appendChild(fold);
 
   const tools = document.createElement('div');
   tools.className = 'asg-tools';
 
   const q = document.createElement('input');
+  q.id = 'asgQ';
   q.className = 'txt-input asg-search';
   q.type = 'text';
-  q.placeholder = '搜名字 / ID / 关键字 / 描述';
-  q.value = asgQuery;
+  q.placeholder = '搜饰品名字 / ID / 分类';
+  q.value = asgGiftQuery;
   q.title = '只管显示，不改配置';
   q.addEventListener('input', ()=>{
-    asgQuery = q.value;
-    asgLimitP = 120; asgLimitB = 120;
-    paintAssignLists();
+    if(asgType === 'gift'){
+      asgGiftQuery = q.value;
+      asgGiftLimit = 120;
+      paintAsgGiftList();
+    }else{
+      asgQuery = q.value;
+      asgLimitP = 120; asgLimitB = 120;
+      paintAssignLists();
+    }
   });
   tools.appendChild(q);
 
@@ -4926,6 +5429,7 @@ function assignPane(){
 
   const tg = document.createElement('div');
   tg.className = 'asg-target';
+  tg.id = 'asgTargetBar';
   tools.appendChild(tg);
 
   top.appendChild(tools);
@@ -4938,73 +5442,13 @@ function assignPane(){
 
   wrap.appendChild(top);
 
-  /* 被动区 */
-  const pSec = document.createElement('div');
-  pSec.className = 'glass-panel';
-  const pActs = document.createElement('div');
-  pActs.className = 'asg-row-actions';
-  const pStat = document.createElement('span');
-  pStat.className = 'asg-stat';
-  pStat.id = 'asgPStat';
-  pActs.appendChild(pStat);
-  pSec.appendChild(headEl('全部被动', '勾上 = 写入 passive.<ID>=1，回合开始自动挂到人格身上；描述里 [关键字] 依赖的 buff 会自动补齐（标签里写「补依赖」的那几条）。'
-    + '列表按来源分三段：我方人格被动、敌方杂兵被动、异想体 & BOSS 被动，搜索时自动跨段全库找', 'green', pActs));
+  /* ── 类型切换：一次只铺一档卡片，免得三张长表叠一页 ── */
+  const typeBar = document.createElement('div');
+  typeBar.id = 'asgTypeBar';
+  typeBar.className = 'glass-panel asg-typebar';
+  wrap.appendChild(typeBar);
 
-  /* 被动分段切换：2700 多条混成一张长表没法看，跟 buff 区一样拆开 */
-  const pSideBar = document.createElement('div');
-  pSideBar.id = 'asgPassiveSideBar';
-  pSideBar.className = 'asg-side-bar';
-  pSec.appendChild(pSideBar);
-  const pSideHint = document.createElement('div');
-  pSideHint.id = 'asgPassiveSideHint';
-  pSideHint.className = 'asg-side-hint';
-  pSec.appendChild(pSideHint);
-  paintAsgPassiveSideBar();
-
-  const pHost = document.createElement('div');
-  pHost.id = 'asgPassiveRows';
-  pHost.className = 'brow-scroll';
-  pSec.appendChild(pHost);
-  const pMore = document.createElement('div');
-  pMore.id = 'asgPassiveMore';
-  pMore.className = 'asg-more';
-  pSec.appendChild(pMore);
-  wrap.appendChild(pSec);
-
-  /* buff 区 */
-  const bSec = document.createElement('div');
-  bSec.className = 'glass-panel';
-  const bActs = document.createElement('div');
-  bActs.className = 'asg-row-actions';
-  const bStat = document.createElement('span');
-  bStat.className = 'asg-stat';
-  bStat.id = 'asgBStat';
-  bActs.appendChild(bStat);
-  bSec.appendChild(headEl('全部 buff（我方常驻）', '勾上 = 每回合给我方补到指定层数并锁住；层数可手改。'
-    + '列表按来源分三段：我方人格身上出现过的、只在敌方出现过的、本场还没遇到的（全量枚举里绝大多数是敌方 / BOSS 专用，不需要就别往里翻）', 'green', bActs));
-
-  /* 分段切换：把人格 buff 和敌方 buff 彻底拆开，别混在一张长表里 */
-  const bSideBar = document.createElement('div');
-  bSideBar.id = 'asgSideBar';
-  bSideBar.className = 'asg-side-bar';
-  bSec.appendChild(bSideBar);
-  const bSideHint = document.createElement('div');
-  bSideHint.id = 'asgSideHint';
-  bSideHint.className = 'asg-side-hint';
-  bSec.appendChild(bSideHint);
-  paintAsgSideBar();
-
-  const bHost = document.createElement('div');
-  bHost.id = 'asgBuffRows';
-  bHost.className = 'brow-scroll';
-  bSec.appendChild(bHost);
-  const bMore = document.createElement('div');
-  bMore.id = 'asgBuffMore';
-  bMore.className = 'asg-more';
-  bSec.appendChild(bMore);
-  wrap.appendChild(bSec);
-
-  /* 饰品区：给饰品（把 E.G.O 饰品塞给我方） */
+  /* ── 饰品卡：给饰品（把 E.G.O 饰品塞给我方） ── */
   const gSec = document.createElement('div');
   gSec.className = 'glass-panel';
   const gActs = document.createElement('div');
@@ -5027,23 +5471,7 @@ function assignPane(){
   gActs.appendChild(gClear);
   gSec.appendChild(headEl('给饰品（E.G.O 饰品）', '勾上 = 写入 gift.<饰品ID>=1：进战斗（开波 / 开战 / 每回合开始）时把这件饰品塞给我方，'
     + '已经有了就跳过，不会重复叠加。饰品效果由游戏本身接管，插件不替它算数值。'
-    + '列表按 Lang 里的饰品文件分类，可以搜名字 / ID', 'green', gActs));
-
-  const gTools = document.createElement('div');
-  gTools.className = 'asg-tools';
-  const gq = document.createElement('input');
-  gq.className = 'txt-input asg-search';
-  gq.type = 'text';
-  gq.placeholder = '搜饰品名字 / ID / 分类';
-  gq.value = asgGiftQuery;
-  gq.title = '只管显示，不改配置';
-  gq.addEventListener('input', ()=>{
-    asgGiftQuery = gq.value;
-    asgGiftLimit = 120;
-    paintAsgGiftList();
-  });
-  gTools.appendChild(gq);
-  gSec.appendChild(gTools);
+    + '按 Lang 里的饰品文件分类，能升级的卡片上有升档滑轨（原样 / ＋ / ＋＋）', 'green', gActs));
 
   const gSideBar = document.createElement('div');
   gSideBar.id = 'asgGiftSideBar';
@@ -5057,23 +5485,139 @@ function assignPane(){
 
   const gHost = document.createElement('div');
   gHost.id = 'asgGiftRows';
-  gHost.className = 'brow-scroll';
+  gHost.className = 'asg-grid';
   gSec.appendChild(gHost);
   const gMore = document.createElement('div');
   gMore.id = 'asgGiftMore';
   gMore.className = 'asg-more';
   gSec.appendChild(gMore);
+
+  /* ── 被动卡 ── */
+  const pSec = document.createElement('div');
+  pSec.className = 'glass-panel';
+  const pActs = document.createElement('div');
+  pActs.className = 'asg-row-actions';
+  const pStat = document.createElement('span');
+  pStat.className = 'asg-stat';
+  pStat.id = 'asgPStat';
+  pActs.appendChild(pStat);
+  pSec.appendChild(headEl('全部被动', '勾上 = 写入 passive.<ID>=1，回合开始自动挂到人格身上；描述里 [关键字] 依赖的 buff 会自动补齐（标签里写「补依赖」的那几条）。'
+    + '按来源分三段：我方人格被动、敌方杂兵被动、异想体 & BOSS 被动，搜索时自动跨段全库找', 'green', pActs));
+
+  const pSideBar = document.createElement('div');
+  pSideBar.id = 'asgPassiveSideBar';
+  pSideBar.className = 'asg-side-bar';
+  pSec.appendChild(pSideBar);
+  const pSideHint = document.createElement('div');
+  pSideHint.id = 'asgPassiveSideHint';
+  pSideHint.className = 'asg-side-hint';
+  pSec.appendChild(pSideHint);
+  paintAsgPassiveSideBar();
+
+  const pHost = document.createElement('div');
+  pHost.id = 'asgPassiveRows';
+  pHost.className = 'asg-grid';
+  pSec.appendChild(pHost);
+  const pMore = document.createElement('div');
+  pMore.id = 'asgPassiveMore';
+  pMore.className = 'asg-more';
+  pSec.appendChild(pMore);
+
+  /* ── buff 卡 ── */
+  const bSec = document.createElement('div');
+  bSec.className = 'glass-panel';
+  const bActs = document.createElement('div');
+  bActs.className = 'asg-row-actions';
+  const bStat = document.createElement('span');
+  bStat.className = 'asg-stat';
+  bStat.id = 'asgBStat';
+  bActs.appendChild(bStat);
+  bSec.appendChild(headEl('全部 buff（我方常驻）', '勾上 = 每回合给我方补到滑轨指定的层数并锁住；层数手填也行。'
+    + '按来源分三段：我方人格身上出现过的、只在敌方出现过的、本场还没遇到的（全量枚举里绝大多数是敌方 / BOSS 专用，不需要就别往里翻）', 'green', bActs));
+
+  const bSideBar = document.createElement('div');
+  bSideBar.id = 'asgSideBar';
+  bSideBar.className = 'asg-side-bar';
+  bSec.appendChild(bSideBar);
+  const bSideHint = document.createElement('div');
+  bSideHint.id = 'asgSideHint';
+  bSideHint.className = 'asg-side-hint';
+  bSec.appendChild(bSideHint);
+  paintAsgSideBar();
+
+  const bHost = document.createElement('div');
+  bHost.id = 'asgBuffRows';
+  bHost.className = 'asg-grid';
+  bSec.appendChild(bHost);
+  const bMore = document.createElement('div');
+  bMore.id = 'asgBuffMore';
+  bMore.className = 'asg-more';
+  bSec.appendChild(bMore);
+
+  const secs = {gift:gSec, passive:pSec, buff:bSec};
+  const TYPE_ORDER = ['gift', 'passive', 'buff'];
+  const TYPE_DEF = [
+    ['gift', '饰品', '给饰品的卡片：勾上就把这件 E.G.O 饰品塞给我方，能升级的用滑轨选原样 / ＋ / ＋＋'],
+    ['passive', '被动', '全部被动卡片：勾上 = passive.<ID>=1，回合开始自动挂到人格身上'],
+    ['buff', 'buff', 'buff 常驻卡片：勾上后每回合给我方补到滑轨指定的层数']
+  ];
+  const typePills = {};
+  TYPE_DEF.forEach(([k, label, title])=>{
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'asg-type-pill';
+    b.dataset.type = k;
+    b.title = title;
+    const t = document.createElement('span');
+    t.textContent = label;
+    const n = document.createElement('span');
+    n.className = 'n';
+    n.textContent = '0/0';
+    b.appendChild(t);
+    b.appendChild(n);
+    b.addEventListener('click', ()=>{
+      if(asgType === k) return;
+      asgType = k;
+      applyType();
+    });
+    typePills[k] = b;
+    typeBar.appendChild(b);
+  });
+
+  /* 当前这一档：显示对应卡片区、同步搜索框内容 / 占位词，「只看已挂上」只对被动 / buff 有意义 */
+  function applyType(){
+    if(TYPE_ORDER.indexOf(asgType) < 0) asgType = 'gift';
+    TYPE_ORDER.forEach(k=>{
+      secs[k].style.display = (k === asgType) ? '' : 'none';
+      typePills[k].classList.toggle('on', k === asgType);
+    });
+    onlyLab.style.display = (asgType === 'gift') ? 'none' : '';
+    if(asgType === 'gift'){
+      q.placeholder = '搜饰品名字 / ID / 分类';
+      if(q.value !== asgGiftQuery) q.value = asgGiftQuery;
+    }else{
+      q.placeholder = (asgType === 'buff') ? '搜 buff 中文名 / 英文名 / 关键字' : '搜名字 / ID / 关键字 / 描述';
+      if(q.value !== asgQuery) q.value = asgQuery;
+    }
+    asgPillRefresh();
+  }
+
+  pSec.style.display = 'none';
+  bSec.style.display = 'none';
   wrap.appendChild(gSec);
+  wrap.appendChild(pSec);
+  wrap.appendChild(bSec);
 
   /* 图例 */
   const lg = document.createElement('div');
   lg.className = 'glass-panel legend';
-  lg.innerHTML = '<span><b>勾选</b> 挂上 / 取消；取消后配置行不再写出</span>'
-    + '<span><b>指派给</b> 选一个人格后，之后勾的条目自动带上它</span>'
+  lg.innerHTML = '<span><b>类型</b> 顶部三档：饰品 / 被动 / buff，一次只铺一档卡片</span>'
+    + '<span><b>勾选</b> 挂上 / 取消；取消后配置行不再写出</span>'
+    + '<span><b>滑轨</b> buff 调每回合层数，饰品调升档（原样 / ＋ / ＋＋），右侧数字框可手填</span>'
+    + '<span><b>指派给</b> 选一个人格后，之后勾的被动 / buff 自动带上它</span>'
     + '<span><b>选人</b> 只改这一条的人格；留空 = 全局白名单</span>'
-    + '<span><b>层数</b> buff 每回合维持的层数</span>'
     + '<span><b>给饰品</b> 勾上就把这件 E.G.O 饰品塞给我方，已有的自动跳过</span>'
-    + '<span><b>分段</b> buff 池按「我方人格 / 敌方 / 还没遇到」三档分开显示，默认只看人格那一档</span>'
+    + '<span><b>分类</b> 一排药丸按来源 / 饰品标签分档，搜索时跨档全库找</span>'
     + '<span><b>警告</b> 异想体 / BOSS 专用被动挂到人格身上多半不生效，甚至可能报错，先小范围试</span>';
   wrap.appendChild(lg);
 
@@ -5130,6 +5674,7 @@ function assignPane(){
   }
   paintTarget();
 
+  applyType();
   paintAssignLists();
   paintAsgGiftList();
   return wrap;
@@ -5139,23 +5684,30 @@ function assignPane(){
 function buildPresetBar(){
   const sel = document.getElementById('presetSel');
   if(!sel) return;
-  sel.innerHTML = '';
-  const ph = document.createElement('option');
-  ph.value = '';
-  ph.textContent = presets.length ? '— 选择预设 —' : '（还没有预设）';
-  sel.appendChild(ph);
-  presets.forEach(n=>{
-    const o = document.createElement('option');
-    o.value = n; o.textContent = n;
-    sel.appendChild(o);
-  });
+  /* 预设列表没变就别重建 option：8 秒轮询重建会把展开的下拉框关掉、也会闪一下 */
+  const listSig = JSON.stringify(presets);
+  if(sel.dataset.listSig !== listSig){
+    sel.innerHTML = '';
+    const ph = document.createElement('option');
+    ph.value = '';
+    ph.textContent = presets.length ? '— 选择预设 —' : '（还没有预设）';
+    sel.appendChild(ph);
+    presets.forEach(n=>{
+      const o = document.createElement('option');
+      o.value = n; o.textContent = n;
+      sel.appendChild(o);
+    });
+    sel.dataset.listSig = listSig;
+  }
   sel.value = presets.indexOf(curPreset) >= 0 ? curPreset : '';
 
   const del = document.getElementById('presetDel');
-  del.disabled = !curPreset;
-  del.dataset.armed = '';
-  del.classList.remove('armed');
-  del.textContent = '删除';
+  if(del){
+    del.disabled = !curPreset;
+    del.dataset.armed = '';
+    del.classList.remove('armed');
+    del.textContent = '删除';
+  }
 
   const pill = document.getElementById('hotkeyPill');
   pill.textContent = '热键 ' + hotkeyKey + ' · ' + (hotkeyOff ? '已关闭' : '已启用');
@@ -5229,7 +5781,7 @@ async function deletePreset(){
 
 /* ── 数据 ───────────────────────────────── */
 function parseLines(txt){
-  const out = {cap:{}, turn:{}, custom:{}, mul:{player:[],enemy:[]}, units:{persons:[],foes:[],bosses:[]}, weak:{foe:-1,boss:-1}, keep:{}, passive:{}, gift:{}, dotDouble:false, scope:defaultScope(), passiveScan:true, passiveDeps:true, passiveDepsStack:1, challenge:false};
+  const out = {cap:{}, turn:{}, custom:{}, mul:{player:[],enemy:[]}, units:{persons:[],foes:[],bosses:[]}, weak:{foe:-1,boss:-1}, suffer:{on:false, atk:0, def:0, clash:0, final:0, taken:100, dr:100, hp:{foe:100,boss:100}, dmg:{foe:100,boss:100}}, keep:{}, passive:{}, gift:{}, dotDouble:false, scope:defaultScope(), passiveScan:true, passiveDeps:true, passiveDepsStack:1, challenge:false};
   (txt||'').split('\n').map(s=>s.trim()).filter(s=>s && s[0]!=='#').forEach(line=>{
     const i = line.indexOf('='); if(i<0) return;
     const k = line.slice(0,i).trim(), v = line.slice(i+1).trim();
@@ -5274,6 +5826,41 @@ function parseLines(txt){
     if(k.indexOf('weak.')===0){
       const p = k.split('.'); const n = parseInt(v,10);
       out.weak[p[1]] = isNaN(n) ? -1 : n; return;
+    }
+    if(k==='suffer.on'){
+      out.suffer.on = (v==='1' || v.toLowerCase()==='true' || v.toLowerCase()==='on');
+      return;
+    }
+    if(k.indexOf('suffer.')===0){
+      const p = k.split('.');
+      /* suffer.<atk|def|clash|final> = 敌方等级/威力 +N（0 = 不干预） */
+      if(p.length===2){
+        const dim = p[1];
+        if(dim==='atk'||dim==='def'||dim==='clash'||dim==='final'){
+          const n = parseInt(v,10);
+          if(!isNaN(n)) out.suffer[dim] = n;
+          return;
+        }
+        /* suffer.taken = 我方承伤百分比（100 = 不变） */
+        if(dim==='taken'){
+          const n = parseInt(v,10);
+          if(!isNaN(n)) out.suffer.taken = n;
+          return;
+        }
+        /* suffer.dr = 敌方减伤百分比（100 = 不变，80 = 敌方受到的伤害降到 80%） */
+        if(dim==='dr'){
+          const n = parseInt(v,10);
+          if(!isNaN(n)) out.suffer.dr = n;
+          return;
+        }
+        return;
+      }
+      /* suffer.<foe|boss>.<hp|dmg> */
+      /* k = suffer.<档>.字段，p[1]=foe|boss，p[2]=hp|dmg */
+      if(p.length!==3 || !out.suffer[p[2]] || out.suffer[p[2]][p[1]]===undefined) return;
+      const n = parseInt(v,10);
+      if(!isNaN(n)) out.suffer[p[2]][p[1]] = n;
+      return;
     }
     if(k.indexOf('keep.')===0){
       const p = k.split('.'); const kw = p[1];
@@ -5325,6 +5912,19 @@ function serialize(){
   const wf = cfg.weak.foe, wb = cfg.weak.boss;
   lines.push('weak.foe=' + ((wf===undefined||wf===null)?-1:wf));
   lines.push('weak.boss=' + ((wb===undefined||wb===null)?-1:wb));
+  const sf = sufferEnsure(cfg.suffer);
+  const nv = (v, d)=>{ const n = parseInt(v,10); return isNaN(n) ? d : n; };
+  lines.push('suffer.on=' + (sf.on ? 1 : 0));
+  lines.push('suffer.atk=' + nv(sf.atk, 0));
+  lines.push('suffer.def=' + nv(sf.def, 0));
+  lines.push('suffer.clash=' + nv(sf.clash, 0));
+  lines.push('suffer.final=' + nv(sf.final, 0));
+  lines.push('suffer.taken=' + nv(sf.taken, 100));
+  lines.push('suffer.dr=' + nv(sf.dr, 100));
+  lines.push('suffer.foe.hp=' + nv(sf.hp && sf.hp.foe, 100));
+  lines.push('suffer.boss.hp=' + nv(sf.hp && sf.hp.boss, 100));
+  lines.push('suffer.foe.dmg=' + nv(sf.dmg && sf.dmg.foe, 100));
+  lines.push('suffer.boss.dmg=' + nv(sf.dmg && sf.dmg.boss, 100));
   lines.push('challenge=' + (cfg.challenge ? 1 : 0));
   /* 按效果拆分的生效范围：没有单独配的一律不写，后端沿用全局 persons / foes 白名单 */
   SCOPE_KINDS.forEach(([kind])=>{
@@ -5396,6 +5996,8 @@ function setConn(ok){
 let _coreSig = null;
 let _fieldSig = {};
 let _sigReady = false;
+/* 刚由「保存并应用」自己确认过的一致性状态：只同步签名，不重建 DOM，免得视图被顶走 */
+let _quietApply = false;
 const TAB_DATA_FIELDS = {
   main: ['units','foeUnits','bossSeen','liveUnits'],
   keep: ['passives','buffValues','buffValueCfg'],
@@ -5420,6 +6022,7 @@ function applyState(s, force){
   cfg.cap = p.cap; cfg.turn = p.turn; cfg.mul = p.mul; cfg.units = {persons:p.units.persons||[], foes:p.units.foes||[], bosses:p.units.bosses||[]};
   cfg.custom = Object.keys(p.custom).map(k=>p.custom[k]);
   cfg.weak = p.weak;
+  cfg.suffer = sufferEnsure(p.suffer);
   cfg.keep = Object.keys(p.keep).map(k=>p.keep[k]);
   cfg.passive = Object.keys(p.passive).map(k=>p.passive[k]);
   cfg.gift = Object.keys(p.gift).filter(k=>p.gift[k].on).map(k=>p.gift[k]);
@@ -5450,11 +6053,12 @@ function applyState(s, force){
     if(fieldSig[k] !== _fieldSig[k]) dataChanged = true;
   });
   _coreSig = coreSig; _fieldSig = fieldSig; _sigReady = true;
+  if(_quietApply){ _quietApply = false; return; }
 
   if(coreChanged){
     if(first || !userBusy()) render(!first);
   }else if(dataChanged){
-    if(!userBusy()) render(true);
+    if(!userBusy()) refreshPaneData();
   }
 }
 
@@ -5462,30 +6066,68 @@ async function load(silent){
   try{
     const r = await fetch('/api/state', {cache:'no-store'});
     applyState(await r.json());
-    markSaved();
+    /* 只有「本来就没有未保存改动」才标已保存：
+       以前这里无条件 markSaved()，静默轮询跑到一次就把「未保存」抹成「已保存」，
+       看上去像"改完没点保存就自己保存了"，其实磁盘上什么都没写。 */
+    if(!dirty) markSaved();
   }catch(e){
     setConn(false);
     if(!silent) toast('读取失败：' + e.message, true);
   }
 }
 
+/* 把配置行拆成 键→值，用来判断服务端回传的内容跟刚提交的是不是同一份 */
+function cfgPairs(txt){
+  const m = {};
+  String(txt || '').split(/\r?\n/).forEach(l=>{
+    const t = l.trim();
+    if(!t || t.charAt(0) === '#') return;
+    const i = t.indexOf('=');
+    if(i < 0){ m[t] = ''; return; }
+    m[t.slice(0, i).trim()] = t.slice(i + 1).trim();
+  });
+  return m;
+}
+function sameCfgMap(a, b){
+  const ka = Object.keys(a);
+  if(ka.length !== Object.keys(b).length) return false;
+  for(let i = 0; i < ka.length; i++){
+    const k = ka[i];
+    if(!(k in b) || a[k] !== b[k]) return false;
+  }
+  return true;
+}
+
 async function save(){
   const btn = document.getElementById('save');
   btn.disabled = true;
   try{
+    const body = serialize();
     const r = await fetch('/api/set', {
       method:'POST',
       headers:{'Content-Type':'text/plain;charset=utf-8'},
-      body: serialize()
+      body: body
     });
     const s = await r.json();
-    if(s && s.ok){ applyState(s, true); markSaved(); toast('已保存并生效'); }
+    if(s && s.ok){
+      /* 服务端落盘后回传的配置跟刚提交的一模一样 → 屏幕上看到的就是最终结果，
+         没必要整页重建（重建会把列表重建一遍、滚动位置和卡片顺位都被顶走）。 */
+      if(sameCfgMap(cfgPairs(body), cfgPairs(s.lines || ''))){
+        _quietApply = true;
+        applyState(s, false);
+        _quietApply = false;
+        markSaved(); toast('已保存并生效');
+      }else{
+        applyState(s, true); markSaved(); toast('已保存并生效');
+      }
+    }
     else { markError(); toast((s && s.error) ? s.error : '保存失败', true); }
   }catch(e){
     markError();
     setConn(false);
     toast('保存失败：' + e.message, true);
   }finally{
+    _quietApply = false;
     btn.disabled = false;
   }
 }
@@ -5517,6 +6159,24 @@ document.addEventListener('keydown', e=>{
 window.addEventListener('beforeunload', e=>{
   if(dirty){ e.preventDefault(); e.returnValue = ''; }
 });
+
+/* 兜底：真实用户改动一律标「未保存」。
+   个别控件漏了 markDirty 时 dirty 一直是 false，8 秒一轮的静默轮询会把它当成"没改"，
+   用服务端旧配置覆盖回去 —— 表现就是"改的东西自己没了 / 没点保存就自己保存了"。
+   这里只认用户交互事件（change / input），程序化赋值和重建 DOM 不触发，不会误标。 */
+function userEditDirty(e){
+  if(dirty) return;
+  const t = e.target;
+  if(!t || !t.tagName) return;
+  if(t.closest && !t.closest('#pane')) return;
+  const tag = t.tagName;
+  if(tag !== 'INPUT' && tag !== 'SELECT' && tag !== 'TEXTAREA') return;
+  if(tag === 'INPUT' && /^(button|submit|reset|file)$/i.test(t.type || '')) return;
+  if(t.readOnly || t.disabled) return;
+  markDirty();
+}
+document.addEventListener('change', userEditDirty, true);
+document.addEventListener('input', userEditDirty, true);
 
 /* 点面板外部收起「＋ 选人」 */
 document.addEventListener('click', (e)=>{

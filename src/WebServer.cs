@@ -334,6 +334,7 @@ internal static class WebServer
                "\",\"inLobby\":" + (GauntletRunner.InLobby ? 1 : 0) +
                ",\"busy\":" + (GauntletRunner.Busy ? 1 : 0) + "}" +
                ",\"giftNative\":" + BoostNativeGiftManager.StatusJson() +
+               ",\"giftAbilityDiag\":" + BoostNativeGiftManager.GiftAbilityDiagJson() +
                ",\"port\":" + _port + "}";
     }
 

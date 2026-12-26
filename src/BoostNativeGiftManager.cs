@@ -31,6 +31,18 @@ internal static class BoostNativeGiftManager
 
     private static EgoGiftManager _allyMgr;
 
+    /// <summary>触发队列消费泵（BoostTriggerPump）要拿同一份 manager</summary>
+    internal static EgoGiftManager AllyManagerForPump
+    {
+        get { return _allyMgr; }
+    }
+
+    /// <summary>把相位取值规则暴露给泵，两边必须用同一个 timing 才能取到队列</summary>
+    internal static BATTLE_EVENT_TIMING NormalizeForPump(BATTLE_EVENT_TIMING timing, BATTLE_EVENT_TIMING fallback)
+    {
+        return Normalize(timing, fallback);
+    }
+
     /// <summary>与 F5 原生弹窗共用的同一份 List&lt;DungeonMapEgoGift&gt;</summary>
     private static Il2CppSystem.Collections.Generic.List<DungeonMapEgoGift> _giftList;
     private static string _listSig = "";
@@ -69,6 +81,37 @@ internal static class BoostNativeGiftManager
 
     /// <summary>「配置改了但本场不重建」只提示一次</summary>
     private static bool _deferLogged;
+
+    /* ---------------- 能力挂载诊断（只读自证，不参与任何挂载逻辑） ---------------- */
+
+    /// <summary>#9273 需要单独核对的能力实现类名</summary>
+    private static readonly string[] Diag9273Classes = new string[]
+    {
+        "EGOGiftAbility_9273", "EGOGiftAbility_92731", "EGOGiftAbility_92732",
+        "EGOGiftAbility_92733", "EGOGiftAbility_92734", "EGOGiftAbility_9273SojiRyoshuBase"
+    };
+
+    /// <summary>单件饰品的能力挂载诊断结果（按饰品 ID 归并，取最近一次观察到的快照）</summary>
+    private sealed class GiftAbilDiag
+    {
+        internal int GiftId;
+        internal int Count;
+        internal int Seen;
+        internal readonly List<string> Classes = new List<string>();
+        internal string UnitName = "";
+        internal string UnitKey = "";
+        internal string Timing = "";
+        internal string Hits = "";
+    }
+
+    private static readonly Dictionary<int, GiftAbilDiag> _giftAbilDiag =
+        new Dictionary<int, GiftAbilDiag>();
+
+    /// <summary>本场观察过能力清单的单位次数</summary>
+    private static int _giftAbilDiagUnits;
+
+    /// <summary>本场已打过诊断日志的饰品 ID（同一件饰品只打一条，避免每接一个单位刷一遍）</summary>
+    private static readonly HashSet<int> _giftAbilLogged = new HashSet<int>();
 
     /// <summary>各相位最近一次生效 / 跳过计数</summary>
     private sealed class PhaseStat
@@ -357,6 +400,18 @@ internal static class BoostNativeGiftManager
             catch (Exception ex) { LogOnce("collect.all", "取全量名单异常 " + ex.GetType().Name + ":" + ex.Message); }
         }
 
+        /* 优先级 5：敌方单位（gift.foe.attach，默认开）。
+           原生 EgoGiftManager 是「对每一个入场单位都调 OnAddUnitModel」，饰品里「给敌方施加 / 监听敌方」的
+           那部分能力必须由敌方单位自己接过线才会被造出来；只接我方时这类效果整块缺失，
+           在实战里的表现就是「饰品配好了，但给对面的效果不出现」。 */
+        if (BoostConfig.GiftFoeAttach)
+        {
+            try { Collect(bom.GetModelList(UNIT_FACTION.ENEMY, true), units, seen); }
+            catch (Exception ex) { LogOnce("collect.foe.model", "取敌方单位异常 " + ex.GetType().Name + ":" + ex.Message); }
+            try { Collect(bom.GetAliveList(true, UNIT_FACTION.ENEMY), units, seen); }
+            catch (Exception ex) { LogOnce("collect.foe.alive", "取敌方存活名单异常 " + ex.GetType().Name + ":" + ex.Message); }
+        }
+
         _lastCandidates = units.Count;
         PruneAttached(units);
 
@@ -453,7 +508,9 @@ internal static class BoostNativeGiftManager
     internal static bool AttachTo(BattleUnitModel unit, string timing)
     {
         if (unit == null) return false;
-        if (!IsPlayerSide(unit)) return false;
+        bool isMine = IsPlayerSide(unit);
+        /* 敌方单位在 gift.foe.attach=0 时不接线，行为与旧版一致 */
+        if (!isMine && !BoostConfig.GiftFoeAttach) return false;
         if (IsDeadUnit(unit)) return false;
 
         EgoGiftManager mgr = EnsureBuilt();
@@ -494,12 +551,235 @@ internal static class BoostNativeGiftManager
         }
 
         int after = CountActive(unit);
-        Diag.Log(Tag, $"单位 key={key}「{BoostUtil.NameOf(unit)}」已接入原生 manager 饰品能力数={before}->{after} 时机={timing}");
+        Diag.Log(Tag, $"单位 key={key}「{BoostUtil.NameOf(unit)}」({(isMine ? "我方" : "敌方")}) 已接入原生 manager 饰品能力数={before}->{after} 时机={timing}");
 
         if (before >= 0 && after >= 0 && after <= before && _failLogged.Add("attach.nochange:" + key))
             Diag.Log(Tag, $"key={key} 接入后饰品能力数没变（{before}->{after}），留意该单位是否已自带饰品或未加入 BattleObjectManager");
 
+        /* 只读自证：原生 manager 挂完之后，把「实际挂上了哪些能力类」按饰品 ID 去重打出来 */
+        DiagGiftAbilities(unit, timing);
+
         return true;
+    }
+
+    /// <summary>
+    /// 只读诊断：读单位当前的饰品能力表，按饰品 ID 归并后每件饰品本场只打一条日志
+    /// （能力数 + 实际挂上的能力类名清单），并单独核对 #9273 的六个实现类是否命中。
+    /// 只读不写：不构造能力、不派发相位、不改挂载时机与效果逻辑。
+    /// </summary>
+    private static void DiagGiftAbilities(BattleUnitModel unit, string timing)
+    {
+        if (unit == null) return;
+
+        Il2CppSystem.Collections.Generic.List<DungeonAbility> all;
+        try { all = unit.GetAllActiveEgoGiftAbilites(); }
+        catch (Exception ex)
+        {
+            LogOnce("diag.list", "能力清单读取异常 " + ex.GetType().Name + ":" + ex.Message);
+            return;
+        }
+        if (all == null) return;
+
+        int total = 0;
+        try { total = all.Count; } catch { total = 0; }
+
+        var map = new Dictionary<int, List<string>>();
+        var order = new List<int>();
+        for (int i = 0; i < total; i++)
+        {
+            DungeonAbility ab = null;
+            try { ab = all[i]; } catch { }
+            if (ab == null) continue;
+
+            string cls = RealClassName(ab);
+
+            int gid = GiftIdOf(ab, cls);
+            List<string> names;
+            if (!map.TryGetValue(gid, out names))
+            {
+                names = new List<string>(4);
+                map[gid] = names;
+                order.Add(gid);
+            }
+            if (!names.Contains(cls)) names.Add(cls);
+        }
+        if (order.Count == 0) return;
+
+        string uname = "";
+        try { uname = BoostUtil.NameOf(unit); } catch { uname = ""; }
+        string ukey = UnitKey(unit);
+
+        lock (Gate)
+        {
+            _giftAbilDiagUnits++;
+            for (int i = 0; i < order.Count; i++)
+            {
+                int gid = order[i];
+                List<string> names = map[gid];
+
+                GiftAbilDiag d;
+                if (!_giftAbilDiag.TryGetValue(gid, out d) || d == null)
+                {
+                    d = new GiftAbilDiag();
+                    d.GiftId = gid;
+                    _giftAbilDiag[gid] = d;
+                }
+                d.Seen++;
+                d.Count = names.Count;
+                d.Classes.Clear();
+                d.Classes.AddRange(names);
+                d.UnitName = uname;
+                d.UnitKey = ukey;
+                d.Timing = timing;
+                if (gid == 9273) d.Hits = HitsOf(names);
+
+                if (!_giftAbilLogged.Add(gid)) continue;
+
+                string line = "gift.abil 饰品=" + gid + " 能力类数=" + names.Count +
+                              " 单位能力总条数=" + total +
+                              " 类=" + string.Join(",", names.ToArray()) +
+                              " 单位「" + uname + "」时机=" + timing;
+                Diag.Log(Tag, line);
+
+                if (gid == 9273)
+                    Diag.Log(Tag, "gift.abil 9273 命中核对 " + d.Hits);
+            }
+
+            /* 反向核对：配置里勾了、但这张能力表里一条都没有的饰品，也要留痕（这就是「勾了没挂上」的直接证据） */
+            List<KeyValuePair<int, int>> wants = null;
+            try { wants = BoostConfig.GiftLevelSnapshot(); } catch { wants = null; }
+            if (wants != null)
+            {
+                for (int i = 0; i < wants.Count; i++)
+                {
+                    int gid = wants[i].Key;
+                    if (gid <= 0 || map.ContainsKey(gid)) continue;
+                    if (!_giftAbilLogged.Add(gid)) continue;
+
+                    GiftAbilDiag d;
+                    if (!_giftAbilDiag.TryGetValue(gid, out d) || d == null)
+                    {
+                        d = new GiftAbilDiag();
+                        d.GiftId = gid;
+                        _giftAbilDiag[gid] = d;
+                    }
+                    d.Count = 0;
+                    d.Classes.Clear();
+                    d.UnitName = uname;
+                    d.UnitKey = ukey;
+                    d.Timing = timing;
+                    if (gid == 9273) d.Hits = HitsOf(d.Classes);
+
+                    Diag.Log(Tag, "gift.abil 饰品=" + gid + " 能力数=0 类=(该单位未挂上任何能力类)" +
+                                  " 单位「" + uname + "」时机=" + timing);
+                    if (gid == 9273)
+                        Diag.Log(Tag, "gift.abil 9273 命中核对 " + d.Hits);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// 取能力的「真实 IL2CPP 类名」。
+    /// 不能只用 GetType().Name：interop 只为能映射的类生成托管类型，映射不到的实例会退成声明的
+    /// 托管基类（于是所有饰品能力都显示成 DungeonAbility，看起来「能力数=1」而实际挂了多条、
+    /// 也无法判断游戏到底造的是具体实现类还是基类空壳）。这里直接问 il2cpp 运行时拿类名。
+    /// </summary>
+    private static string RealClassName(DungeonAbility ab)
+    {
+        try
+        {
+            IntPtr klass = ab.ObjectClass;
+            if (klass != IntPtr.Zero)
+            {
+                string n = Il2CppInterop.Runtime.IL2CPP.il2cpp_class_get_name_(klass);
+                if (!string.IsNullOrEmpty(n)) return n;
+            }
+        }
+        catch { }
+        try { return ab.GetType().Name; } catch { return "?"; }
+    }
+
+    /// <summary>能力 → 饰品 ID：先问原生 GetEgoGiftID，取不到再从类名 EGOGiftAbility_xxx 抠前缀数字</summary>
+    private static int GiftIdOf(DungeonAbility ab, string cls)
+    {
+        if (ab != null)
+        {
+            try
+            {
+                EGOGiftAbility g = ab.TryCast<EGOGiftAbility>();
+                if (g != null)
+                {
+                    int id = 0;
+                    try { id = g.GetEgoGiftID(); } catch { id = 0; }
+                    if (id > 0) return id;
+                }
+            }
+            catch { }
+        }
+
+        const string prefix = "EGOGiftAbility_";
+        if (!string.IsNullOrEmpty(cls) && cls.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            int end = prefix.Length;
+            while (end < cls.Length && cls[end] >= '0' && cls[end] <= '9') end++;
+            if (end > prefix.Length)
+            {
+                int id;
+                if (int.TryParse(cls.Substring(prefix.Length, end - prefix.Length), out id) && id > 0) return id;
+            }
+        }
+        return -1;
+    }
+
+    /// <summary>#9273 六个实现类的命中情况，形如「EGOGiftAbility_9273=有 EGOGiftAbility_92731=无 ...」</summary>
+    private static string HitsOf(List<string> names)
+    {
+        var sb = new StringBuilder();
+        for (int i = 0; i < Diag9273Classes.Length; i++)
+        {
+            if (i > 0) sb.Append(' ');
+            sb.Append(Diag9273Classes[i]).Append('=').Append(names.Contains(Diag9273Classes[i]) ? "有" : "无");
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>能力挂载诊断的只读快照（/api/state 的 giftAbilityDiag 字段，配置台只读查看）</summary>
+    internal static string GiftAbilityDiagJson()
+    {
+        var sb = new StringBuilder();
+        lock (Gate)
+        {
+            sb.Append("{\"units\":").Append(_giftAbilDiagUnits);
+            sb.Append(",\"gifts\":").Append(_giftAbilDiag.Count);
+            sb.Append(",\"items\":[");
+            var keys = new List<int>(_giftAbilDiag.Keys);
+            keys.Sort();
+            for (int i = 0; i < keys.Count; i++)
+            {
+                GiftAbilDiag d = _giftAbilDiag[keys[i]];
+                if (d == null) continue;
+                if (i > 0) sb.Append(',');
+                sb.Append("{\"gift\":").Append(d.GiftId);
+                sb.Append(",\"count\":").Append(d.Count);
+                sb.Append(",\"seen\":").Append(d.Seen);
+                sb.Append(",\"classes\":[");
+                for (int c = 0; c < d.Classes.Count; c++)
+                {
+                    if (c > 0) sb.Append(',');
+                    sb.Append('"').Append(WebServer.JsonEscape(d.Classes[c])).Append('"');
+                }
+                sb.Append(']');
+                sb.Append(",\"unit\":\"").Append(WebServer.JsonEscape(d.UnitName)).Append('"');
+                sb.Append(",\"unitKey\":\"").Append(WebServer.JsonEscape(d.UnitKey)).Append('"');
+                sb.Append(",\"timing\":\"").Append(WebServer.JsonEscape(d.Timing)).Append('"');
+                if (d.GiftId == 9273)
+                    sb.Append(",\"hits\":\"").Append(WebServer.JsonEscape(d.Hits)).Append('"');
+                sb.Append('}');
+            }
+            sb.Append("]}");
+        }
+        return sb.ToString();
     }
 
     /// <summary>我方阵营判定：援护 / 待命位 IsFactionAlsoNotAssistance 会返回 false，退回纯阵营比较</summary>
@@ -575,6 +855,97 @@ internal static class BoostNativeGiftManager
     {
         BATTLE_EVENT_TIMING t = Normalize(timing, BATTLE_EVENT_TIMING.ON_END_ROUND);
         DispatchEach("回合结束", "roundEnd", delegate (AcquiredEgoGift g) { g.OnRoundEnd(t); });
+    }
+
+    /// <summary>
+    /// 战斗结束（异常值回落到 ON_END_BATTLE）。
+    /// 之前缺这一相位，靠 OnEndBattle 结算的饰品（如 9314「请遵从管制」→ 93143：
+    /// 战斗结束对对友方造成最高伤害的敌方施加 RestrictDeniedExtreme）永远不会触发。
+    /// </summary>
+    internal static void DispatchEndBattle(BATTLE_EVENT_TIMING timing)
+    {
+        BATTLE_EVENT_TIMING t = Normalize(timing, BATTLE_EVENT_TIMING.ON_END_BATTLE);
+        DispatchEach("战斗结束", "endBattle", delegate (AcquiredEgoGift g) { g.OnEndBattle(t); });
+    }
+
+    /// <summary>
+    /// 回合结束之后（原生 ON_END_ROUND 之后的那一轮）：异常值回落到 ON_END_ROUND。
+    /// 原生 EgoGiftManager.OnRoundEnd_After 在 OnRoundEnd_After_Model 里结算，
+    /// 「回合结束才结算的增益衰减 / 层数变化」类饰品全在这个相位，之前整块空转。
+    /// </summary>
+    internal static void DispatchRoundEndAfter(BATTLE_EVENT_TIMING timing)
+    {
+        BATTLE_EVENT_TIMING t = Normalize(timing, BATTLE_EVENT_TIMING.ON_END_ROUND);
+        DispatchEach("回合结束之后", "roundEndAfter", delegate (AcquiredEgoGift g) { g.OnRoundEnd_After(t); });
+    }
+
+    /// <summary>指令确认之前（原生 OnBeforeCompleteCommand 无参）</summary>
+    internal static void DispatchBeforeCompleteCommand()
+    {
+        DispatchEach("指令确认前", "beforeCompleteCommand", delegate (AcquiredEgoGift g) { g.OnBeforeCompleteCommand(); });
+    }
+
+    /// <summary>指令确认之后（原生 OnCompleteCommand 无参）：换技能 / 改行动槽类饰品靠它</summary>
+    internal static void DispatchCompleteCommand()
+    {
+        DispatchEach("指令确认后", "completeCommand", delegate (AcquiredEgoGift g) { g.OnCompleteCommand(); });
+    }
+
+    /// <summary>
+    /// 击破单位（原生 OnBreakOtherUnit）：break 的一方是本方法第一个参数。
+    /// 之前缺这一相位，「击破时获得 XX」类饰品全部静默失效。
+    /// </summary>
+    internal static void DispatchBreakOtherUnit(BattleUnitModel breakedUnit, BATTLE_EVENT_TIMING timing)
+    {
+        if (breakedUnit == null) return;
+        BATTLE_EVENT_TIMING t = Normalize(timing, BATTLE_EVENT_TIMING.ON_BREAK_TARGET);
+        DispatchEach("击破单位", "breakOther", delegate (AcquiredEgoGift g) { g.OnBreakOtherUnit(breakedUnit, t); });
+    }
+
+    /// <summary>
+    /// 单位死亡之前（原生 OnDieUnit_Before）：挂在原生 OnDieUnit 的 Prefix 上，
+    /// 必须赶在单位状态被标记死亡 / 伤害统计清零之前读，否则读到的都是已死的空数据。
+    /// </summary>
+    internal static void DispatchDieUnitBefore(BattleUnitModel killer, BattleUnitModel dead,
+        BATTLE_EVENT_TIMING timing, BUFF_UNIQUE_KEYWORD keyword)
+    {
+        BATTLE_EVENT_TIMING t = Normalize(timing, BATTLE_EVENT_TIMING.ON_DIE);
+        DispatchEach("单位死亡前", "dieUnitBefore", delegate (AcquiredEgoGift g) { g.OnDieUnit_Before(killer, dead, t, keyword); });
+    }
+
+    /// <summary>单位死亡之后（原生 OnDieUnit）：击杀触发类饰品的主相位</summary>
+    internal static void DispatchDieUnit(BattleUnitModel killer, BattleUnitModel dead,
+        BATTLE_EVENT_TIMING timing, BUFF_UNIQUE_KEYWORD keyword)
+    {
+        BATTLE_EVENT_TIMING t = Normalize(timing, BATTLE_EVENT_TIMING.ON_DIE);
+        DispatchEach("单位死亡", "dieUnit", delegate (AcquiredEgoGift g) { g.OnDieUnit(killer, dead, t, keyword); });
+    }
+
+    /// <summary>
+    /// 撤退（原生 OnRetreat）。原生钩子 OnRetreatUnit 只给得到 retreatUnit，
+    /// triggerUnit 取不到——这里用它自己填，保证不是空引用（饰品绝大多数只读 retreatUnit）。
+    /// </summary>
+    internal static void DispatchRetreat(BattleUnitModel retreatUnit, BATTLE_EVENT_TIMING timing)
+    {
+        if (retreatUnit == null) return;
+        BATTLE_EVENT_TIMING t = Normalize(timing, BATTLE_EVENT_TIMING.ON_END_TURN);
+        DispatchEach("撤退", "retreat", delegate (AcquiredEgoGift g) { g.OnRetreat(retreatUnit, retreatUnit, t); });
+    }
+
+    /// <summary>待命释放（原生 OnReleaseStandBy）：原生钩子不带 timing，回落到 ON_END_TURN</summary>
+    internal static void DispatchReleaseStandBy(BattleUnitModel addedUnit)
+    {
+        if (addedUnit == null) return;
+        BATTLE_EVENT_TIMING t = Normalize(default(BATTLE_EVENT_TIMING), BATTLE_EVENT_TIMING.ON_END_TURN);
+        DispatchEach("待命释放", "releaseStandBy", delegate (AcquiredEgoGift g) { g.OnReleaseStandBy(addedUnit, t); });
+    }
+
+    /// <summary>回到场上（原生 OnReturnToField）：换人 / 复活回场类饰品靠它</summary>
+    internal static void DispatchReturnToField(BattleUnitModel returnUnit, int retreatTurn, BATTLE_EVENT_TIMING timing)
+    {
+        if (returnUnit == null) return;
+        BATTLE_EVENT_TIMING t = Normalize(timing, BATTLE_EVENT_TIMING.ON_START_ROUND);
+        DispatchEach("回到场上", "returnToField", delegate (AcquiredEgoGift g) { g.OnReturnToField(returnUnit, retreatTurn, t); });
     }
 
     /// <summary>关卡收尾（原生在清场时统一走这一个）</summary>
@@ -676,7 +1047,8 @@ internal static class BoostNativeGiftManager
 
     private static readonly string[] PhaseKeys = new string[]
     {
-        "battleStart", "stageStart", "waveStart", "roundStart", "roundEnd", "stageEnd"
+        "battleStart", "stageStart", "waveStart", "roundStart", "roundEnd", "roundEndAfter",
+        "completeCommand", "breakOther", "dieUnit", "endBattle", "stageEnd"
     };
 
     private static PhaseStat StatOf(string key)
@@ -690,7 +1062,11 @@ internal static class BoostNativeGiftManager
 
     private static string PhaseSummary()
     {
-        string[] names = new string[] { "战斗", "关卡", "波次", "回合始", "回合末", "收尾" };
+        string[] names = new string[]
+        {
+            "战斗", "关卡", "波次", "回合始", "回合末", "回合后",
+            "指令", "击破", "死亡", "战斗终", "收尾"
+        };
         var sb = new StringBuilder();
         for (int i = 0; i < PhaseKeys.Length; i++)
         {
@@ -724,6 +1100,9 @@ internal static class BoostNativeGiftManager
             _pruned = 0;
             _deferLogged = false;
             _phaseStats.Clear();
+            _giftAbilDiag.Clear();
+            _giftAbilLogged.Clear();
+            _giftAbilDiagUnits = 0;
         }
         Diag.Log(Tag, "战斗结束清理：manager 已释放、单位去重表已清空（饰品列表保留给 F5 弹窗）");
     }

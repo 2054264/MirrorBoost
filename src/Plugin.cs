@@ -8,10 +8,10 @@ using HarmonyLib;
 
 namespace MirrorBoost;
 
-[BepInPlugin("mirror.boost", "MirrorBoost", "0.8.0")]
+[BepInPlugin("mirror.boost", "MirrorBoost", "0.85")]
 public sealed class Plugin : BasePlugin
 {
-    public const string PluginVersion = "0.8.0";
+    public const string PluginVersion = "0.85";
 
     internal static ManualLogSource Logger;
     internal static string ModDirectory = "";
@@ -65,8 +65,17 @@ public sealed class Plugin : BasePlugin
         TryPatch("gift.nativeWaveStart", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_GiftNativeWaveStart)).Patch());
         TryPatch("gift.nativeRoundStart", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_GiftNativeRoundStartAfterEvent)).Patch());
         TryPatch("gift.nativeRoundEnd", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_GiftNativeRoundEnd)).Patch());
+        TryPatch("gift.nativeBattleEnd", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_GiftNativeBattleEnd)).Patch());
         TryPatch("gift.nativeStageEnd", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_GiftNativeStageEnd)).Patch());
         TryPatch("gift.nativeAddUnit", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_GiftNativeAddUnit)).Patch());
+        /* 相位补齐（第二批）：原生还有 20 个相位，这里挂上之前完全没派发的那 7 段 */
+        TryPatch("gift.nativeRoundEndAfter", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_GiftNativeRoundEndAfter)).Patch());
+        TryPatch("gift.nativeCompleteCommand", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_GiftNativeCompleteCommand)).Patch());
+        TryPatch("gift.nativeDieUnit", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_GiftNativeDieUnit)).Patch());
+        TryPatch("gift.nativeBreak", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_GiftNativeBreak)).Patch());
+        TryPatch("gift.nativeRetreat", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_GiftNativeRetreat)).Patch());
+        TryPatch("gift.nativeReleaseStandBy", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_GiftNativeReleaseStandBy)).Patch());
+        TryPatch("gift.nativeReturnToField", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_GiftNativeReturnToField)).Patch());
         TryPatch("gift.waveStart", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_GiftOnWaveStart)).Patch());
         TryPatch("gift.stageStart", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_GiftOnStageStart)).Patch());
         TryPatch("gift.battleStart", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_GiftOnBattleStart)).Patch());
@@ -75,6 +84,10 @@ public sealed class Plugin : BasePlugin
         TryPatch("giftinv.uiInit", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_GiftInvUiInit)).Patch());
         TryPatch("giftinv.uiUpdate", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_GiftInvUiUpdate)).Patch());
         TryPatch("gift.levelcap", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_PersonalityMaxLevelCap)).Patch());
+        /* 枷锁兜底：连战/普通战斗没有楼层，把「阶层×N%」补成满值 */
+        TryPatch("gift.floor9754", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_Floor_9754)).Patch());
+        TryPatch("gift.floor19754", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_Floor_19754)).Patch());
+        TryPatch("gift.floor29754", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_Floor_29754)).Patch());
 
         TryPatch("pursuit.window", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_PursuitWindow)).Patch());
         TryRewritePatch("pursuit.action", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_PursuitActionHook)).Patch());
@@ -102,6 +115,13 @@ public sealed class Plugin : BasePlugin
         TryPatch("ability.round", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_AbilityThisRound)).Patch());
 
         TryPatch("weaken.take", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_ChangeTakeDamage)).Patch());
+
+        /* 镜牢苦难：敌方攻击/防御等级、拼点威力、最终威力四项静态加成（仅镜像战斗内叠加） */
+        TryPatch("suffer.atkLevel", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_SufferAttackLevel)).Patch());
+        TryPatch("suffer.defLevel", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_SufferDefenseLevel)).Patch());
+        TryPatch("suffer.clashPower", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_SufferClashPower)).Patch());
+        TryPatch("suffer.finalPower", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_SufferFinalPower)).Patch());
+        TryPatch("suffer.scalingActive", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_SufferScalingActive)).Patch());
         TryPatch("menu.f9", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_CustomChapters_DrawMenuSection)).Patch());
 
         TryPatch("boss.buffScanRound", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_BossBuffScanRound)).Patch());
