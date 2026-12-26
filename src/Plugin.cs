@@ -8,10 +8,10 @@ using HarmonyLib;
 
 namespace MirrorBoost;
 
-[BepInPlugin("mirror.boost", "MirrorBoost", "0.7.0")]
+[BepInPlugin("mirror.boost", "MirrorBoost", "0.8.0")]
 public sealed class Plugin : BasePlugin
 {
-    public const string PluginVersion = "0.7.0";
+    public const string PluginVersion = "0.8.0";
 
     internal static ManualLogSource Logger;
     internal static string ModDirectory = "";
@@ -27,9 +27,12 @@ public sealed class Plugin : BasePlugin
         BuffIconExport.Init(ModDirectory);
         BuffIconExport.RequestAll();
         PersonaIconExport.Init(ModDirectory);
+        GiftIconExport.Init(ModDirectory);
+        GiftIconExport.RequestAll();
         BossBuffScan.Init(ModDirectory);
         PassiveScan.Init(ModDirectory);
         BuffValueScan.Init(ModDirectory);
+        GiftInventory.Init();
         HotkeyModule.Init(this);
 
         HarmonyInstance = new Harmony("mirror.boost");
@@ -53,6 +56,25 @@ public sealed class Plugin : BasePlugin
         TryPatch("dot.detailUseTurn", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_DetailUseBuffTurn)).Patch());
         TryPatch("dot.detailUseTurnOut", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_DetailUseBuffTurnOut)).Patch());
         TryPatch("dot.detailUseAllTurn", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_DetailUseBuffAllTurn)).Patch());
+        TryPatch("dot.doubleGiver", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_DotGiveDoubleGiver)).Patch());
+        TryPatch("dot.doubleNonGiver", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_DotGiveDoubleNonGiver)).Patch());
+
+        TryPatch("gift.injectStage", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_GiftInjectOnStageStart)).Patch());
+        /* 自建原生 EgoGiftManager 的相位派发（连战没有游戏自带 manager，得自己驱动生命周期） */
+        TryPatch("gift.nativeStageStart", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_GiftNativeStageStart)).Patch());
+        TryPatch("gift.nativeWaveStart", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_GiftNativeWaveStart)).Patch());
+        TryPatch("gift.nativeRoundStart", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_GiftNativeRoundStartAfterEvent)).Patch());
+        TryPatch("gift.nativeRoundEnd", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_GiftNativeRoundEnd)).Patch());
+        TryPatch("gift.nativeStageEnd", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_GiftNativeStageEnd)).Patch());
+        TryPatch("gift.nativeAddUnit", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_GiftNativeAddUnit)).Patch());
+        TryPatch("gift.waveStart", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_GiftOnWaveStart)).Patch());
+        TryPatch("gift.stageStart", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_GiftOnStageStart)).Patch());
+        TryPatch("gift.battleStart", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_GiftOnBattleStart)).Patch());
+        TryPatch("gift.roundStart", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_GiftOnRoundStart)).Patch());
+        TryPatch("gifticon.capture", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_GiftIconCapture)).Patch());
+        TryPatch("giftinv.uiInit", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_GiftInvUiInit)).Patch());
+        TryPatch("giftinv.uiUpdate", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_GiftInvUiUpdate)).Patch());
+        TryPatch("gift.levelcap", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_PersonalityMaxLevelCap)).Patch());
 
         TryPatch("pursuit.window", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_PursuitWindow)).Patch());
         TryRewritePatch("pursuit.action", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_PursuitActionHook)).Patch());
@@ -97,6 +119,11 @@ public sealed class Plugin : BasePlugin
         TryPatch("gauntlet.lobbyOpen", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_Gauntlet_LobbyOpen)).Patch());
         TryPatch("gauntlet.enterStage", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_Gauntlet_EnterStage)).Patch());
         TryPatch("gauntlet.stageEnd", () => HarmonyInstance.CreateClassProcessor(typeof(Patch_Gauntlet_StageEnd)).Patch());
+
+        // 自制饰品栏已全部移除：IMGUI HUD（GiftHudBehaviour）与自建槽位面板（GiftPanelOverlay）均已摘除，
+        // 饰品清单改走原生 MainUI.EgoGiftListPopup 弹窗通道（GiftNativePopup），
+        // 现在是「常驻」形态：不按热键，Tick 每帧保活并维护缩放/位置/穿透，由 HotkeyBehaviour.Update 驱动。
+        Logger.LogInfo("[MirrorBoost] 自制饰品栏已移除，走原版 EgoGiftListPopup 常驻通道（无需热键）");
 
         try
         {
@@ -206,3 +233,4 @@ public sealed class Plugin : BasePlugin
         return candidates.Count > 0 ? candidates[0] : AppContext.BaseDirectory;
     }
 }
+

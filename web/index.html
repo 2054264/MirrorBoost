@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8" />
@@ -276,6 +276,9 @@ html, body {
   transition: border-color 0.18s ease, box-shadow 0.2s ease, background 0.18s ease;
 }
 .buff-row:hover { background: rgba(255,255,255,0.92); border-color: rgba(45,123,194,0.34); box-shadow: 0 6px 18px rgba(24,46,82,0.06); }
+/* 持续伤害行多一个「施加翻倍」开关，横向放四列 */
+.tier-card .buff-row.has-dot-double { grid-template-columns: minmax(0, 1fr) 88px 84px 84px; }
+.tier-card .buff-row.has-dot-double .sw { font-size: 11.5px; gap: 4px; }
 .buff-name { font-size: 13px; font-weight: 800; color: var(--ink-deep); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .buff-name small { display: block; font-size: 11px; font-weight: 500; color: var(--ink-muted); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -498,6 +501,7 @@ html, body {
 @media (max-width: 1240px) {
   .tier-grid { grid-template-columns: minmax(0, 1fr); }
   .tier-card .buff-row { grid-template-columns: minmax(0, 1fr) 110px 104px; }
+  .tier-card .buff-row.has-dot-double { grid-template-columns: minmax(0, 1fr) 110px 104px 104px; }
   .unit-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 1080px) {
@@ -616,10 +620,19 @@ html, body {
   color:#ffd9a8; background:rgba(255,178,84,.12); border:1px solid rgba(255,178,84,.35); }
 /* buff 池分区：人格 / 敌方 / 还没遇到 三段分开，别混一张长表 */
 .asg-side-bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:10px 15px 0; }
+.asg-side-break { flex:0 0 100%; height:0; }
 .asg-side-pill { font-size:12px; }
 .asg-side-pill.green.on { box-shadow:0 0 0 1px rgba(60,190,120,.55) inset; }
 .asg-side-pill.red.on { box-shadow:0 0 0 1px rgba(230,90,90,.55) inset; }
 .asg-side-pill.amber.on { box-shadow:0 0 0 1px rgba(230,170,60,.55) inset; }
+.asg-lvbar { display:flex; align-items:center; gap:5px; margin-top:5px; }
+.asg-lvbar .lb { font-size:11px; color:#8fa0b6; margin-right:2px; }
+.asg-lvbtn { padding:1px 8px; font-size:11.5px; line-height:1.5; border-radius:6px; cursor:pointer;
+  color:#9fb0c6; background:rgba(150,165,190,.10); border:1px solid rgba(150,165,190,.26); }
+.asg-lvbtn.on { color:#2f7d4f; background:rgba(60,190,120,.16); border-color:rgba(60,190,120,.45); }
+.asg-lvbtn.off { opacity:.35; cursor:not-allowed; }
+.asg-tier-tag { display:inline-block; margin-left:7px; padding:1px 6px; border-radius:6px; font-size:11px;
+  color:#9a7ad0; background:rgba(150,110,220,.14); border:1px solid rgba(150,110,220,.35); }
 .asg-side-hint { padding:6px 15px 0; font-size:11.5px; line-height:1.6; color:#8fa0b6; }
 .asg-side-tag { display:inline-block; margin-left:7px; padding:1px 6px; border-radius:6px;
   font-size:10.5px; font-weight:600; vertical-align:middle; letter-spacing:.02em; }
@@ -700,7 +713,7 @@ function defaultScope(){
   SCOPE_KINDS.forEach(([k])=>{ s[k] = {me:{mode:'global',names:[]}, foe:{mode:'global',names:[]}}; });
   return s;
 }
-let cfg = {cap:{}, turn:{}, custom:[], mul:{player:[],enemy:[]}, units:{persons:[],foes:[],bosses:[]}, weak:{foe:-1,boss:-1}, keep:[], passive:[], challenge:false, scope:defaultScope(), passiveScan:true, passiveDeps:true, passiveDepsStack:1};
+let cfg = {cap:{}, turn:{}, custom:[], mul:{player:[],enemy:[]}, units:{persons:[],foes:[],bosses:[]}, weak:{foe:-1,boss:-1}, keep:[], passive:[], gift:[], dotDouble:false, challenge:false, scope:defaultScope(), passiveScan:true, passiveDeps:true, passiveDepsStack:1};
 let seen = {units:[], foeUnits:[], bossSeen:[], bossBuffs:[], passives:[], buffValues:[], liveUnits:[]};
 let activeTab = 'main';
 let dirty = false;
@@ -761,6 +774,7 @@ function badgeCount(tab){
   if(tab==='assign'){
     let n = (cfg.passive||[]).filter(c=>String(c.id||'').trim() && c.on && splitPersons(c.persons).length>0).length;
     n += (cfg.keep||[]).filter(c=>String(c.kw||'').trim() && (c.stack||0)>0 && splitPersons(c.persons).length>0).length;
+    n += (cfg.gift||[]).filter(c=>String(c.id||'').trim()).length;
     return n;
   }
   if(tab==='bossbuff') return cfg.custom.filter(c=>(c.kw||'').trim() && bossValOf(c.kw)>=0).length;
@@ -771,7 +785,7 @@ function badgeCount(tab){
     if((cfg.weak.boss||-1)>=0) n++;
     return n;
   }
-  return tierCount('me') + tierCount('foe') + tierCount('boss') + (cfg.mul.player||[]).length + (cfg.mul.enemy||[]).length;
+  return tierCount('me') + tierCount('foe') + tierCount('boss') + (cfg.mul.player||[]).length + (cfg.mul.enemy||[]).length + (cfg.dotDouble ? 1 : 0);
 }
 function buildTabs(){
   const host = document.getElementById('tabs');
@@ -872,6 +886,7 @@ function tierCard(tier){
     });
 
     row.appendChild(nm); row.appendChild(inp); row.appendChild(sw);
+
     rows.appendChild(row);
   });
   card.appendChild(rows);
@@ -935,7 +950,7 @@ function mulPanel(){
 
   const lg = document.createElement('div');
   lg.className = 'legend';
-  lg.innerHTML = '<span><b>0</b> 无上限</span><span><b>留空</b> 不干预</span><span><b>N</b> 卡在 N</span><span><b>不消耗</b> 回合不递减</span>';
+  lg.innerHTML = '<span><b>0</b> 无上限</span><span><b>留空</b> 不干预</span><span><b>N</b> 卡在 N</span><span><b>不消耗</b> 回合不递减</span><span><b>施加翻倍</b> 我方打出去的 dot 层数 ×2</span>';
   panel.appendChild(lg);
   return panel;
 }
@@ -1055,6 +1070,7 @@ function mainPane(){
   wrap.style.flexDirection = 'column';
   wrap.style.gap = '12px';
   wrap.appendChild(challengeRow());
+  wrap.appendChild(dotDoubleRow());
   const grid = document.createElement('div');
   grid.className = 'tier-grid';
   TIERS.forEach(t=>grid.appendChild(tierCard(t.k)));
@@ -1063,6 +1079,39 @@ function mainPane(){
   wrap.appendChild(scopePanel());
   setTimeout(buildUnits, 0);
   return wrap;
+}
+
+/* ── dot 施加翻倍（我方打出去的 dot 层数 ×2） ─────────── */
+function dotDoubleRow(){
+  const row = document.createElement('div');
+  row.className = 'chal-row';
+
+  const bar = document.createElement('span');
+  bar.className = 'accent-bar amber';
+
+  const body = document.createElement('div');
+  body.className = 'chal-text';
+  const tt = document.createElement('div');
+  tt.className = 'buff-name';
+  tt.innerHTML = 'dot 施加翻倍<small>我方施加到敌方的 dot（燃烧 / 流血 / 震颤 / 破裂 / 沉沦）层数直接 ×2。'
+    + '只管「我方 → 敌方」这一次施加：敌方打你身上的 dot 不翻倍，dot 每回合自己结算的层数也不动。配置键 dot.double</small>';
+  body.appendChild(tt);
+
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.id = 'dotDoubleToggle';
+  btn.className = 'pill' + (cfg.dotDouble ? ' on' : '');
+  btn.textContent = cfg.dotDouble ? '已开启' : '已关闭';
+  btn.addEventListener('click', ()=>{
+    cfg.dotDouble = !cfg.dotDouble;
+    btn.classList.toggle('on', cfg.dotDouble);
+    btn.textContent = cfg.dotDouble ? '已开启' : '已关闭';
+    refreshBadges(); markDirty();
+    toast(cfg.dotDouble ? 'dot 施加翻倍已开启，记得「保存并应用」' : 'dot 施加翻倍已关闭，记得「保存并应用」');
+  });
+
+  row.appendChild(bar); row.appendChild(body); row.appendChild(btn);
+  return row;
 }
 
 /* ── 挑战模式（反向强化） ───────────────── */
@@ -3851,6 +3900,12 @@ let asgLimitB = 120;
 let asgSide = 'me';
 /* 被动池按来源文件同样分三段：人格 / 敌方杂兵 / 异想体·BOSS，默认只看人格那一档 */
 let asgPassiveSide = 'me';
+/* 饰品区（给饰品）：自己的搜索词、分类段和分页，跟被动 / buff 互不干扰 */
+let asgGiftQuery = '';
+let asgGiftCat = 'all';
+let asgGiftLimit = 120;
+/* 升级档筛选：all=全部 / t1~t4=等级档 / p1=只能到＋ / p2=能到＋＋（等级与升档筛选只落在能升级的饰品上） */
+let asgGiftUp = 'all';
 
 async function loadCatalog(force){
   if(catalogBusy) return false;
@@ -3861,7 +3916,7 @@ async function loadCatalog(force){
     let j = null;
     try { j = await r.json(); } catch(e) { j = null; }
     if(r.ok && j && j.ok){
-      catalog = {passives: j.passives || [], buffs: j.buffs || []};
+      catalog = {passives: j.passives || [], buffs: j.buffs || [], gifts: j.gifts || []};
       catalogNote = j.note || '';
       catalogPassiveIdx = {};
       catalogOwnerReady = false;
@@ -4390,6 +4445,269 @@ function asgBuffRow(it){
   return row;
 }
 
+/* ── 给饰品：把 E.G.O 饰品直接塞给我方 ─────────────── */
+/* 饰品分类标签顺序：跟插件里 GiftTagOrder 一致（震颤/流血/突刺/烧伤这些机制面排前面） */
+const ASG_GIFT_TAG_ORDER = ['震颤','流血','突刺','烧伤','破裂','沉沦','呼吸法','充能','斩击','打击','泛用','目录外'];
+function asgGiftTags(g){
+  const arr = String((g && g.tags) || '').split(',').map(s=>s.trim()).filter(Boolean);
+  return arr.length ? arr : ['泛用'];
+}
+function asgGiftItems(){
+  const out = [], have = {};
+  ((catalog && catalog.gifts) || []).forEach(g=>{
+    const id = String(g.id==null?'':g.id).trim();
+    if(!id || have[id]) return;
+    have[id] = 1;
+    const tags = asgGiftTags(g);
+    out.push({id:id, name:(g.name || ('饰品 ' + id)), cat:(g.cat || ''), tags:tags, known:true,
+      tier:(parseInt(g.tier,10) || 0), up:(parseInt(g.up,10) || 0)});
+  });
+  /* 配置里有、目录里没有的（活动饰品 / Lang 没同步的新饰品）也得列出来，不然勾了没法取消 */
+  (cfg.gift||[]).forEach(c=>{
+    const id = String(c.id==null?'':c.id).trim();
+    if(!id || have[id]) return;
+    have[id] = 1;
+    out.push({id:id, name:(c.name || ('饰品 ' + id)), cat:'', tags:['目录外'], known:false, tier:0, up:0});
+  });
+  return out;
+}
+/* 能升级的饰品才有「等级（T1~T4）」和「＋ / ＋＋」两件套 */
+function asgGiftUpOk(it){ return !!(it && it.up > 0); }
+function asgGiftUpMatch(it){
+  if(asgGiftUp === 'all') return true;
+  /* 等级档（T1~T5）落在全部饰品上，跟能不能升档无关 */
+  if(asgGiftUp.charAt(0) === 't') return it.tier === parseInt(asgGiftUp.slice(1),10);
+  if(!asgGiftUpOk(it)) return false;
+  if(asgGiftUp === 'p1') return it.up === 1;
+  if(asgGiftUp === 'p2') return it.up === 2;
+  return true;
+}
+function asgGiftUpCounts(){
+  const all = asgGiftItems();
+  const m = {all:all.length, can:0, p1:0, p2:0, t1:0, t2:0, t3:0, t4:0, t5:0, tiered:0};
+  all.forEach(it=>{
+    if(it.tier > 0){
+      m.tiered++;
+      const key = 't' + it.tier;
+      if(m[key] !== undefined) m[key]++;
+    }
+    if(it.up > 0){
+      m.can++;
+      if(it.up === 1) m.p1++; else m.p2++;
+    }
+  });
+  return m;
+}
+function asgFindGift(id){
+  const key = String(id==null?'':id).trim();
+  return (cfg.gift||[]).filter(x=>String(x.id==null?'':x.id).trim()===key)[0];
+}
+function asgEnsureGiftFrom(item){
+  let c = asgFindGift(item.id);
+  if(!c){
+    c = {id:item.id, name:(item.name || ''), on:true, lv:0};
+    cfg.gift.push(c);
+  }
+  return c;
+}
+function asgGiftCats(){
+  const m = {};
+  asgGiftItems().forEach(it=>{ (it.tags||[]).forEach(t=>{ m[t] = (m[t]||0) + 1; }); });
+  Object.keys(m).forEach(k=>{ if(m[k] <= 0) delete m[k]; });
+  const rank = k=>{ const i = ASG_GIFT_TAG_ORDER.indexOf(k); return i < 0 ? 99 : i; };
+  /* 固定按标签顺序排，一眼就能找到震颤 / 流血 / 突刺 / 烧伤 */
+  return Object.keys(m).sort((a,b)=> (rank(a)-rank(b)) || (m[b]-m[a]) || a.localeCompare(b,'zh')).map(k=>({cat:k, n:m[k]}));
+}
+function asgGiftStatRefresh(){
+  const el = document.getElementById('asgGStat');
+  if(!el) return;
+  const all = asgGiftItems().length;
+  const on = (cfg.gift||[]).filter(c=>String(c.id==null?'':c.id).trim()).length;
+  el.textContent = '已给 ' + on + ' / 共 ' + all;
+}
+function asgGiftRow(it){
+  const cur = asgFindGift(it.id);
+  const on = !!cur;
+  const lv = (cur && cur.lv) ? parseInt(cur.lv,10) : 0;
+  const upOk = asgGiftUpOk(it);
+  const row = document.createElement('div');
+  row.className = 'brow' + (on ? ' set' : '');
+  row.style.gridTemplateColumns = '26px minmax(0,1fr) 70px';
+  row.style.alignItems = 'center';
+
+  const chk = document.createElement('input');
+  chk.type = 'checkbox';
+  chk.className = 'asg-chk';
+  chk.checked = on;
+  chk.title = '勾上 = 把「' + it.name + '」塞给我方（gift.' + it.id + '=1）';
+  row.appendChild(chk);
+
+  const nm = document.createElement('div');
+  nm.className = 'bname';
+  const tierTag = (it.tier > 0)
+    ? '<span class="asg-tier-tag" title="游戏内的饰品等级档（TAG：TIER_' + it.tier + '）">T' + it.tier + '</span>'
+    : '';
+  nm.innerHTML = '<div class="bicon-box empty"></div><div class="bmain">'
+    + '<div class="t">' + esc(it.name) + tierTag
+    + (it.known ? '' : '<span class="asg-side-tag new">目录外</span>') + '</div>'
+    + '<div class="s">#' + esc(it.id) + ' · ' + esc((it.tags||[]).join(' · ')) + '</div></div>';
+  /* 饰品图标：插件开局会把游戏里的饰品图标导到 web/gift/<id>.png，没导出（新饰品 / 活动饰品）就留虚线框 */
+  const gbox = nm.querySelector('.bicon-box');
+  if(gbox && /^\d+$/.test(it.id)){
+    const gimg = document.createElement('img');
+    gimg.className = 'bicon';
+    gimg.alt = '';
+    gimg.src = 'gift/' + it.id + '.png';
+    gimg.addEventListener('load', ()=>{ gbox.classList.remove('empty'); });
+    gimg.addEventListener('error', ()=>{ gimg.remove(); gbox.classList.add('empty'); });
+    gbox.appendChild(gimg);
+  }
+  row.appendChild(nm);
+
+  /* 能升级的饰品：等级 + ＋ / ＋＋ 档位（无 / ＋ / ＋＋，超出上限的档位置灰） */
+  const lvbar = upOk ? document.createElement('div') : null;
+  if(lvbar){
+    lvbar.className = 'asg-lvbar';
+    const lb = document.createElement('span');
+    lb.className = 'lb';
+    lb.textContent = '升级档';
+    lvbar.appendChild(lb);
+    [0, 1, 2].forEach(n=>{
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'asg-lvbtn' + (lv === n ? ' on' : '') + (n > it.up ? ' off' : '');
+      b.textContent = n === 0 ? '原样' : (n === 1 ? '＋' : '＋＋');
+      b.title = n === 0 ? '给了就是原样（不升档）'
+        : (n === 1 ? '给的时候就升到 ＋（gift.' + it.id + '.lv=1）' : '给的时候就升到 ＋＋（gift.' + it.id + '.lv=2）');
+      if(n > it.up){
+        b.disabled = true;
+        b.title = '这件饰品最高只能到 ' + (it.up === 1 ? '＋' : '＋＋');
+      }else{
+        b.addEventListener('click', ()=>{
+          const c = asgEnsureGiftFrom(it);
+          c.lv = n; c.on = true;
+          chk.checked = true;
+          row.classList.add('set');
+          st.textContent = '已给';
+          markDirty(); refreshBadges(); asgGiftStatRefresh(); paintAsgGiftList();
+        });
+      }
+      lvbar.appendChild(b);
+    });
+    nm.querySelector('.bmain').appendChild(lvbar);
+  }
+
+  const st = document.createElement('span');
+  st.className = 'asg-stat';
+  st.textContent = on ? (lv > 0 ? (lv === 1 ? '已给＋' : '已给＋＋') : '已给') : '';
+  row.appendChild(st);
+
+  chk.addEventListener('change', ()=>{
+    if(chk.checked){
+      asgEnsureGiftFrom(it);
+    }else{
+      const c = asgFindGift(it.id);
+      if(c){ const i = cfg.gift.indexOf(c); if(i >= 0) cfg.gift.splice(i,1); }
+    }
+    row.classList.toggle('set', chk.checked);
+    st.textContent = chk.checked ? '已给' : '';
+    markDirty(); refreshBadges(); asgGiftStatRefresh(); paintAsgGiftSideBar();
+  });
+  return row;
+}
+function paintAsgGiftSideBar(){
+  const bar = document.getElementById('asgGiftSideBar');
+  const hint = document.getElementById('asgGiftSideHint');
+  if(!bar) return;
+  bar.innerHTML = '';
+  const total = asgGiftItems().length;
+  const mk = (k, label, n)=>{
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'pill mini' + (asgGiftCat === k ? ' on' : '');
+    b.textContent = label + ' ' + n;
+    b.addEventListener('click', ()=>{
+      asgGiftCat = k; asgGiftLimit = 120;
+      paintAsgGiftSideBar(); paintAsgGiftList();
+    });
+    bar.appendChild(b);
+  };
+  mk('all', '全部', total);
+  asgGiftCats().forEach(c=>mk(c.cat, c.cat, c.n));
+
+  /* 第二排：能升级的饰品的「等级」和「＋ / ＋＋」升档口，跟机制分类叠着用 */
+  const ups = asgGiftUpCounts();
+  if(ups.can > 0){
+    const brk = document.createElement('div');
+    brk.className = 'asg-side-break';
+    bar.appendChild(brk);
+    const mkUp = (k, label, n)=>{
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'pill mini' + (asgGiftUp === k ? ' on' : '');
+      b.textContent = label + ' ' + n;
+      b.addEventListener('click', ()=>{
+        asgGiftUp = k; asgGiftLimit = 120;
+        paintAsgGiftSideBar(); paintAsgGiftList();
+      });
+      bar.appendChild(b);
+    };
+    mkUp('all', '不限档位', ups.all);
+    mkUp('t1', 'T1', ups.t1);
+    mkUp('t2', 'T2', ups.t2);
+    mkUp('t3', 'T3', ups.t3);
+    mkUp('t4', 'T4', ups.t4);
+    mkUp('t5', 'T5', ups.t5);
+    mkUp('p1', '只能到＋', ups.p1);
+    mkUp('p2', '能到＋＋', ups.p2);
+  }
+
+  if(hint) hint.textContent = total
+    ? ('分类按游戏 EgoGiftCategory 的官方分类切分（震颤 / 流血 / 突刺 / 烧伤 / 破裂 / 沉沦 / 呼吸法 / 充能 / 斩击 / 打击），没命中任何机制的归泛用；一个饰品可能同时挂在多类下，共 ' + asgGiftCats().length + ' 档。'
+       + '档次（T1~T5）读的是游戏 TAG 的 TIER_1~TIER_5，共 ' + ups.tiered + ' 件带档次；其中 ' + ups.can + ' 件能升级（能到＋ ' + ups.p1 + ' 件、能到＋＋ ' + ups.p2 + ' 件），能升级的才有右侧「原样 / ＋ / ＋＋」按钮，勾上后决定塞给你的时候升到哪一档；人已经有的饰品插件不会重复塞')
+    : '没读到饰品清单：点「重读目录」，或确认游戏 Lang 目录里有 EGOgift*.json';
+}
+function paintAsgGiftList(){
+  const host = document.getElementById('asgGiftRows');
+  if(!host) return;
+  const ql = asgGiftQuery.trim().toLowerCase();
+  const all = asgGiftItems();
+  const list = all.filter(it=>{
+    if(asgGiftCat !== 'all' && (it.tags||[]).indexOf(asgGiftCat) < 0) return false;
+    if(!asgGiftUpMatch(it)) return false;
+    return asgMatch(ql, [it.id, it.name, it.cat, (it.tags||[]).join(',')]);
+  });
+  host.innerHTML = '';
+  if(list.length === 0){
+    const e = document.createElement('div');
+    e.className = 'emptybox';
+    e.textContent = all.length
+      ? '没命中。换个词，或者点「全部」翻别的分类。'
+      : '没读到饰品清单：点右上角「重读目录」，或确认游戏 Lang 目录里有 EGOgift*.json。';
+    host.appendChild(e);
+  }else{
+    const frag = document.createDocumentFragment();
+    list.slice(0, asgGiftLimit).forEach(it=>frag.appendChild(asgGiftRow(it)));
+    host.appendChild(frag);
+  }
+  const more = document.getElementById('asgGiftMore');
+  if(more){
+    more.innerHTML = '';
+    const left = list.length - asgGiftLimit;
+    if(left > 0){
+      const b = document.createElement('button');
+      b.className = 'btn-mini';
+      b.textContent = '再显示 ' + Math.min(200, left) + ' 条（还有 ' + left + '）';
+      b.addEventListener('click', ()=>{ asgGiftLimit += 200; paintAsgGiftList(); });
+      more.appendChild(b);
+    }
+  }
+  asgGiftStatRefresh();
+  /* 目录是异步读回来的：首次绘制侧栏时 catalog 还空着，会画成一条空栏。
+     这里跟着列表一起重绘，保证「全部 / 震颤 / 流血 …」这排分类在任何刷新时机都在。 */
+  paintAsgGiftSideBar();
+}
+
 function asgStatRefresh(){
   const pAll = asgPassiveItems();
   const pOn = pAll.filter(it=>{ const c = asgFindPassive(it.id); return !!(c && c.on); }).length;
@@ -4508,6 +4826,7 @@ function paintAssignLists(){
   }
 
   asgStatRefresh();
+  paintAsgGiftList();
 }
 
 function assignPane(){
@@ -4685,6 +5004,67 @@ function assignPane(){
   bSec.appendChild(bMore);
   wrap.appendChild(bSec);
 
+  /* 饰品区：给饰品（把 E.G.O 饰品塞给我方） */
+  const gSec = document.createElement('div');
+  gSec.className = 'glass-panel';
+  const gActs = document.createElement('div');
+  gActs.className = 'asg-row-actions';
+  const gStat = document.createElement('span');
+  gStat.className = 'asg-stat';
+  gStat.id = 'asgGStat';
+  gActs.appendChild(gStat);
+  const gClear = document.createElement('button');
+  gClear.className = 'btn-mini';
+  gClear.textContent = '清空饰品';
+  gClear.title = '把 gift.* 全部删掉（只动配置，不改已经拿到的饰品）';
+  gClear.addEventListener('click', ()=>{
+    if(!(cfg.gift||[]).length){ toast('本来就没给饰品'); return; }
+    if(!confirm('会把当前 ' + cfg.gift.length + ' 件饰品的指派全部清掉，确定？')) return;
+    cfg.gift = [];
+    markDirty(); refreshBadges(); paintAsgGiftSideBar(); paintAsgGiftList();
+    toast('饰品指派已清空，记得「保存并应用」');
+  });
+  gActs.appendChild(gClear);
+  gSec.appendChild(headEl('给饰品（E.G.O 饰品）', '勾上 = 写入 gift.<饰品ID>=1：进战斗（开波 / 开战 / 每回合开始）时把这件饰品塞给我方，'
+    + '已经有了就跳过，不会重复叠加。饰品效果由游戏本身接管，插件不替它算数值。'
+    + '列表按 Lang 里的饰品文件分类，可以搜名字 / ID', 'green', gActs));
+
+  const gTools = document.createElement('div');
+  gTools.className = 'asg-tools';
+  const gq = document.createElement('input');
+  gq.className = 'txt-input asg-search';
+  gq.type = 'text';
+  gq.placeholder = '搜饰品名字 / ID / 分类';
+  gq.value = asgGiftQuery;
+  gq.title = '只管显示，不改配置';
+  gq.addEventListener('input', ()=>{
+    asgGiftQuery = gq.value;
+    asgGiftLimit = 120;
+    paintAsgGiftList();
+  });
+  gTools.appendChild(gq);
+  gSec.appendChild(gTools);
+
+  const gSideBar = document.createElement('div');
+  gSideBar.id = 'asgGiftSideBar';
+  gSideBar.className = 'asg-side-bar';
+  gSec.appendChild(gSideBar);
+  const gSideHint = document.createElement('div');
+  gSideHint.id = 'asgGiftSideHint';
+  gSideHint.className = 'asg-side-hint';
+  gSec.appendChild(gSideHint);
+  paintAsgGiftSideBar();
+
+  const gHost = document.createElement('div');
+  gHost.id = 'asgGiftRows';
+  gHost.className = 'brow-scroll';
+  gSec.appendChild(gHost);
+  const gMore = document.createElement('div');
+  gMore.id = 'asgGiftMore';
+  gMore.className = 'asg-more';
+  gSec.appendChild(gMore);
+  wrap.appendChild(gSec);
+
   /* 图例 */
   const lg = document.createElement('div');
   lg.className = 'glass-panel legend';
@@ -4692,6 +5072,7 @@ function assignPane(){
     + '<span><b>指派给</b> 选一个人格后，之后勾的条目自动带上它</span>'
     + '<span><b>选人</b> 只改这一条的人格；留空 = 全局白名单</span>'
     + '<span><b>层数</b> buff 每回合维持的层数</span>'
+    + '<span><b>给饰品</b> 勾上就把这件 E.G.O 饰品塞给我方，已有的自动跳过</span>'
     + '<span><b>分段</b> buff 池按「我方人格 / 敌方 / 还没遇到」三档分开显示，默认只看人格那一档</span>'
     + '<span><b>警告</b> 异想体 / BOSS 专用被动挂到人格身上多半不生效，甚至可能报错，先小范围试</span>';
   wrap.appendChild(lg);
@@ -4750,6 +5131,7 @@ function assignPane(){
   paintTarget();
 
   paintAssignLists();
+  paintAsgGiftList();
   return wrap;
 }
 
@@ -4847,7 +5229,7 @@ async function deletePreset(){
 
 /* ── 数据 ───────────────────────────────── */
 function parseLines(txt){
-  const out = {cap:{}, turn:{}, custom:{}, mul:{player:[],enemy:[]}, units:{persons:[],foes:[],bosses:[]}, weak:{foe:-1,boss:-1}, keep:{}, passive:{}, scope:defaultScope(), passiveScan:true, passiveDeps:true, passiveDepsStack:1, challenge:false};
+  const out = {cap:{}, turn:{}, custom:{}, mul:{player:[],enemy:[]}, units:{persons:[],foes:[],bosses:[]}, weak:{foe:-1,boss:-1}, keep:{}, passive:{}, gift:{}, dotDouble:false, scope:defaultScope(), passiveScan:true, passiveDeps:true, passiveDepsStack:1, challenge:false};
   (txt||'').split('\n').map(s=>s.trim()).filter(s=>s && s[0]!=='#').forEach(line=>{
     const i = line.indexOf('='); if(i<0) return;
     const k = line.slice(0,i).trim(), v = line.slice(i+1).trim();
@@ -4857,6 +5239,23 @@ function parseLines(txt){
     if(k==='passive.deps.stack'){
       const n = parseInt(v,10);
       out.passiveDepsStack = (isNaN(n) || n < 1) ? 1 : (n > 20 ? 20 : n);
+      return;
+    }
+    if(k==='dot.double' || k==='dotdouble' || k==='dot.doubleapply'){
+      out.dotDouble = !(v==='0' || v.toLowerCase()==='false' || v.toLowerCase()==='off');
+      return;
+    }
+    if(k.indexOf('gift.')===0){
+      const p = k.split('.'); const id = p[1];
+      if(!id || !/^\d+$/.test(id)) return;
+      if(!out.gift[id]) out.gift[id] = {id:id, name:'', on:false, lv:0};
+      if(p[2]==='name') out.gift[id].name = v;
+      else if(p[2]==='lv' || p[2]==='level' || p[2]==='up'){
+        const n = parseInt(v,10);
+        out.gift[id].lv = (!isNaN(n) && n > 0) ? (n > 2 ? 2 : n) : 0;
+        out.gift[id].on = true;
+      }
+      else out.gift[id].on = (v==='1' || v.toLowerCase()==='true' || v.toLowerCase()==='on');
       return;
     }
     if(k.indexOf('scope.')===0){
@@ -4953,6 +5352,17 @@ function serialize(){
     const ps = splitPersons(c.persons).map(cleanName).filter(Boolean).join(',');
     if(ps) lines.push('passive.'+id+'.persons='+ps);
   });
+  /* 给饰品：gift.饰品ID=1 塞给我方；.lv=N 是塞的瞬间的升级档（0 原样 / 1 ＋ / 2 ＋＋）；名字只是配置台显示用，后端忽略 */
+  (cfg.gift||[]).forEach(c=>{
+    const id = String(c.id==null?'':c.id).trim();
+    if(!/^\d+$/.test(id)) return;
+    lines.push('gift.'+id+'=1');
+    const lv = parseInt(c.lv,10);
+    if(!isNaN(lv) && lv > 0) lines.push('gift.'+id+'.lv='+(lv > 2 ? 2 : lv));
+    const nm = String(c.name==null?'':c.name).replace(/[\r\n=]/g,' ').trim();
+    if(nm) lines.push('gift.'+id+'.name='+nm);
+  });
+  lines.push('dot.double=' + (cfg.dotDouble ? 1 : 0));
   cfg.custom.forEach(c=>{
     const kw = (c.kw||'').trim();
     if(!kw) return;
@@ -5012,6 +5422,8 @@ function applyState(s, force){
   cfg.weak = p.weak;
   cfg.keep = Object.keys(p.keep).map(k=>p.keep[k]);
   cfg.passive = Object.keys(p.passive).map(k=>p.passive[k]);
+  cfg.gift = Object.keys(p.gift).filter(k=>p.gift[k].on).map(k=>p.gift[k]);
+  cfg.dotDouble = !!p.dotDouble;
   cfg.scope = p.scope || defaultScope();
   cfg.passiveScan = (p.passiveScan === undefined) ? true : !!p.passiveScan;
   cfg.passiveDeps = (p.passiveDeps === undefined) ? true : !!p.passiveDeps;

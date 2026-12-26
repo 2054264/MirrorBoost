@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using HarmonyLib;
 
@@ -44,6 +44,12 @@ internal static class BoostDot
         }
     }
 
+    /// <summary>
+    /// dot 的枚举名前缀：震颤等 dot 被「转化」后是独立关键字（VibrationIgnition=1002 等），
+    /// 数值不在 DotKeywords 里，必须按名字前缀一并归入 dot，否则上限与不消耗都漏掉。
+    /// </summary>
+    private static readonly string[] DotNamePrefixes = { "Vibration" };
+
     /// <summary>按主关键字归类：dot / 呼吸 / 充能 / 其他</summary>
     internal static BoostKind KindOf(int keyword)
     {
@@ -51,6 +57,10 @@ internal static class BoostDot
         if (name.IndexOf("Breath", StringComparison.OrdinalIgnoreCase) >= 0) return BoostKind.Breath;
         if (name.IndexOf("Charge", StringComparison.OrdinalIgnoreCase) >= 0) return BoostKind.Charge;
         if (DotKeywords.Contains(keyword)) return BoostKind.Dot;
+        for (int i = 0; i < DotNamePrefixes.Length; i++)
+        {
+            if (name.StartsWith(DotNamePrefixes[i], StringComparison.OrdinalIgnoreCase)) return BoostKind.Dot;
+        }
         return BoostKind.Other;
     }
 

@@ -86,6 +86,12 @@ internal static class BoostConfig
 
     public static bool PassiveDepsEnabled { get { return _passiveDeps; } }
 
+    /// <summary>dot 施加翻倍开关（dot.double=1 时我方施加 dot 层数翻倍）</summary>
+    public static bool DotDoubleEnabled { get { return _dotDouble; } }
+
+    /// <summary>人格等级上限放开量：&gt;0 时把 Util.GetPersonalityMaxLevel() 的结果加上这么多级</summary>
+    public static int LevelCapAdd { get { return _levelCapAdd; } }
+
     public static int PassiveDepsStack
     {
         get
@@ -124,6 +130,17 @@ internal static class BoostConfig
 
     /// <summary>我方被动的指定人格：被动 ID -> 生效人格名字列表（空 = 沿用全局 persons 白名单）</summary>
     private static readonly Dictionary<int, HashSet<string>> _passivePersons = new Dictionary<int, HashSet<string>>();
+
+    /// <summary>我方饰品：饰品 ID -> 升级档（gift.&lt;ID&gt;=1 塞给我方；gift.&lt;ID&gt;.lv=0/1/2 对应 无 / ＋ / ＋＋）</summary>
+    private static readonly Dictionary<int, int> _gift = new Dictionary<int, int>();
+
+    /* 饰品升级档上限：0=原样，1=＋，2=＋＋（游戏里最多两档） */
+    internal const int GiftLevelMax = 2;
+
+    /// <summary>dot 施加翻倍：我方给敌方施加 dot（燃烧/出血/震颤/破裂/沉沦）时层数 ×2</summary>
+    private static bool _dotDouble;
+    /// <summary>人格等级上限放开量（level.cap，0=不干预）</summary>
+    private static int _levelCapAdd = 30;
 
     /// <summary>本机见过的单位：unitId -> 显示名</summary>
     private static readonly Dictionary<int, string> _seen = new Dictionary<int, string>();
@@ -273,6 +290,7 @@ internal static class BoostConfig
             if (key == "player" || key == "enemy") { if (val.Length > 0) n++; continue; }
             if (key == "weak.foe" || key == "weak.boss") { int v; if (int.TryParse(val, out v) && v != -1) n++; continue; }
             if (key.StartsWith("keep.") || key.StartsWith("custom.")) { if (val.Length > 0) n++; continue; }
+            if (key.StartsWith("gift.")) { if (val == "1") n++; continue; }
             if (key.StartsWith("passive."))
             {
                 if (key.EndsWith(".persons")) { if (val.Length > 0) n++; continue; }
@@ -324,6 +342,9 @@ internal static class BoostConfig
         _keepPersons.Clear();
         _passive.Clear();
         _passivePersons.Clear();
+        _gift.Clear();
+        _dotDouble = false;
+        _levelCapAdd = 30;
         _bosses.Clear();
         _scopePersons.Clear();
         _scopeFoes.Clear();
@@ -362,6 +383,21 @@ internal static class BoostConfig
             if (ds < 1) ds = 1;
             if (ds > 20) ds = 20;
             _passiveDepsStack = ds;
+            return;
+        }
+
+        /* dot.double=1 我方施加 dot 时层数翻倍 */
+        if (key == "dot.double" || key == "dotdouble" || key == "dot.doubleapply") { _dotDouble = IsOn(val); return; }
+
+        /* level.cap=N 人格等级上限放开 N 级：缘分残片这类「给等级」的饰品加的等级会被原版上限钳住，
+           加多少都只顶到上限，看起来就像没生效。0=不干预，最大放开 99 级。 */
+        if (key == "level.cap" || key == "levelcap" || key == "level.capadd")
+        {
+            int lc;
+            if (!int.TryParse(val, out lc)) return;
+            if (lc < 0) lc = 0;
+            if (lc > 99) lc = 99;
+            _levelCapAdd = lc;
             return;
         }
 
@@ -491,6 +527,33 @@ internal static class BoostConfig
             if (!int.TryParse(seg[1].Trim(), out pid) || pid < 0) return;
             if (val.Length == 0 || val == "0" || !IsOn(val)) { _passive.Remove(pid); return; }
             _passive.Add(pid);
+            return;
+        }
+
+        if (key.StartsWith("gift."))
+        {
+            var seg = key.Split('.');
+            // gift.饰品ID=1 塞给我方；gift.饰品ID.lv=0/1/2 是升级档（无 / ＋ / ＋＋）；gift.饰品ID.name= 仅是显示名，忽略
+            int gid;
+            if (seg.Length < 2 || !int.TryParse(seg[1].Trim(), out gid) || gid <= 0) return;
+
+            if (seg.Length == 2)
+            {
+                if (val.Length == 0 || val == "0" || !IsOn(val)) { _gift.Remove(gid); return; }
+                if (!_gift.ContainsKey(gid)) _gift[gid] = 0;
+                return;
+            }
+
+            if (seg[2] == "lv" || seg[2] == "level" || seg[2] == "up")
+            {
+                int lv;
+                if (!int.TryParse(val, out lv)) return;
+                if (lv < 0) lv = 0;
+                if (lv > GiftLevelMax) lv = GiftLevelMax;
+                if (!_gift.ContainsKey(gid)) _gift[gid] = 0;
+                _gift[gid] = lv;
+                return;
+            }
             return;
         }
 
@@ -886,6 +949,36 @@ internal static class BoostConfig
         }
     }
 
+    /// <summary>配置台「给饰品 · 清空」用：把勾上的饰品全部清掉，返回清掉的条数</summary>
+    public static int PurgeGift()
+    {
+        lock (Gate)
+        {
+            int n = _gift.Count;
+            _gift.Clear();
+            Save();
+            return n;
+        }
+    }
+
+    /// <summary>我方饰品 ID 快照（给饰品的补丁每回合读这份）</summary>
+    public static int[] GiftSnapshot()
+    {
+        lock (Gate) return new List<int>(_gift.Keys).ToArray();
+    }
+
+    /// <summary>我方饰品 ID + 升级档快照（档位 0=原样 / 1=＋ / 2=＋＋）</summary>
+    public static List<KeyValuePair<int, int>> GiftLevelSnapshot()
+    {
+        lock (Gate) return new List<KeyValuePair<int, int>>(_gift);
+    }
+
+    /// <summary>某件饰品是否在勾选列表里</summary>
+    public static bool GiftWanted(int giftId)
+    {
+        lock (Gate) return _gift.ContainsKey(giftId);
+    }
+
     private static string BuildFileText()
     {
         var sb = new StringBuilder();
@@ -901,6 +994,10 @@ internal static class BoostConfig
         sb.AppendLine("# 我方常驻 buff：keep.关键字=层数（关键字可为数字或枚举名，每回合补满并锁住不掉层）");
         sb.AppendLine("#   单条指定人格：keep.关键字.persons=A,B 只对这几位生效（留空/不写=沿用上面的 persons 白名单）");
         sb.AppendLine("# 挑战模式：challenge=1 时倍率效果反向（player= 作用到敌方、enemy= 作用到我方，白名单随之反向）");
+        sb.AppendLine("# 我方饰品：gift.饰品ID=1（进战斗 / 波次开始时把这件 E.G.O 饰品塞给我方）");
+        sb.AppendLine("#   升级档：gift.饰品ID.lv=0/1/2（0=原样，1=＋，2=＋＋，只对能升级的饰品生效）");
+        sb.AppendLine("# dot 施加翻倍：dot.double=1（我方给敌方施加 dot 时层数 ×2）");
+        sb.AppendLine("# 等级上限：level.cap=N（人格等级上限放开 N 级，缘分残片这类「给等级」的饰品才能突破上限，0=不干预，默认 30）");
         sb.AppendLine("# 热键总开关：hotkey.off=1 表示所有强化已由热键关闭（全部放行、不改数值），改回 0 即恢复");
         sb.Append(DumpLines());
         return sb.ToString();
@@ -1003,6 +1100,18 @@ internal static class BoostConfig
                     sb.AppendLine("passive." + pid + ".persons=" + SortedCsvStr(pp));
             }
 
+            var giftIds = new List<int>(_gift.Keys);
+            giftIds.Sort();
+            foreach (var gid in giftIds)
+            {
+                sb.AppendLine("gift." + gid + "=1");
+                int lv;
+                if (_gift.TryGetValue(gid, out lv) && lv > 0)
+                    sb.AppendLine("gift." + gid + ".lv=" + (lv > GiftLevelMax ? GiftLevelMax : lv));
+            }
+
+            sb.AppendLine("dot.double=" + (_dotDouble ? 1 : 0));
+            sb.AppendLine("level.cap=" + _levelCapAdd);
             sb.AppendLine("challenge=" + (_challenge ? 1 : 0));
             sb.AppendLine("hotkey.off=" + (_hotkeyOff ? 1 : 0));
             sb.AppendLine("rewrite.on=" + (_rewriteOn ? 1 : 0));

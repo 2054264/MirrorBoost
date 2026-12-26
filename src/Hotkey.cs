@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using BepInEx.Configuration;
 using UnityEngine;
 
@@ -73,12 +73,17 @@ public sealed class HotkeyBehaviour : MonoBehaviour
     private const float ToastSeconds = 3f;
 
     private bool _wasDown;
+    private bool _wasDown5;
+    private bool _wasDown10;
     private bool _inputBroken;
     private string _toastText = "";
     private float _toastUntil;
 
     private void Update()
     {
+        // 饰品清单走原生 EgoGiftListPopup 通道：战斗里点原生饰品按钮打开，F5 是备用开关（不常驻、不遮挡）
+        try { GiftNativePopup.Tick(); } catch { }
+
         if (_inputBroken) return;
         try
         {
@@ -94,6 +99,14 @@ public sealed class HotkeyBehaviour : MonoBehaviour
                     + (enabled ? "启用" : "关闭（hotkey.off=1 已写入配置）"));
             }
             _wasDown = down;
+
+            bool down5 = Input.GetKey(KeyCode.F5);
+            if (down5 && !_wasDown5) GiftNativePopup.ToggleManual();
+            _wasDown5 = down5;
+
+            bool down10 = Input.GetKey(KeyCode.F10);
+            if (down10 && !_wasDown10) GiftInventory.Dump();
+            _wasDown10 = down10;
         }
         catch (Exception ex)
         {

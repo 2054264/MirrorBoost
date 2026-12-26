@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -409,8 +409,11 @@ internal static class GauntletRunner
             _appliedWave = -1;
 
             var unlocks = new Il2CppSystem.Collections.Generic.List<Server.AbnormalityUnlockInformationFormat>();
-            var nodeInfo = new NodeIdInfoSet(0, 0, 0, stage.ID, (Server.CLEARNODE_STATE)0);
-            var startData = new StoryBattleStartData(nodeInfo, (STAGE_TYPE)0);
+            var nodeInfo = new StageNodeIdInfo();
+            nodeInfo.SetData(0, 0, 0, stage.ID, (Server.CLEARNODE_STATE)0);
+            var startData = new StoryBattleStartData(
+                ((Il2CppObjectBase)nodeInfo).Cast<ObjectPublicInNPIMInLFJKObInGNInUnique>(),
+                (STAGE_TYPE)0);
 
             int waves = 0;
             try { waves = stage.GetMaxWaveCount(); } catch { }
@@ -733,6 +736,10 @@ public sealed class GauntletBehaviour : MonoBehaviour
         try { BuffIconExport.Tick(); }
         catch { }
         try { PersonaIconExport.Tick(); }
+        catch { }
+        try { GiftIconExport.Tick(); }
+        catch { }
+        try { BoostGiftDirect.Tick(); }
         catch { }
     }
 }

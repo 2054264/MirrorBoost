@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Net;
 using System.Text;
@@ -284,6 +284,12 @@ internal static class WebServer
             return;
         }
 
+        if (path != null && path.StartsWith("/gift/", StringComparison.Ordinal))
+        {
+            WriteIcon(ctx, path.Substring("/gift/".Length), "gift");
+            return;
+        }
+
         if (path == "/" || path == "/index.html")
         {
             byte[] html = LoadIndex();
@@ -327,6 +333,7 @@ internal static class WebServer
                ",\"gauntlet\":{\"status\":\"" + JsonEscape(GauntletRunner.StatusText) +
                "\",\"inLobby\":" + (GauntletRunner.InLobby ? 1 : 0) +
                ",\"busy\":" + (GauntletRunner.Busy ? 1 : 0) + "}" +
+               ",\"giftNative\":" + BoostNativeGiftManager.StatusJson() +
                ",\"port\":" + _port + "}";
     }
 

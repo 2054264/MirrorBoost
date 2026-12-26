@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net6.0</TargetFramework>
@@ -45,6 +45,10 @@
       <HintPath>D:\sifu\BepInEx\interop\Assembly-CSharp.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="InterfacesLibraryAssembly">
+      <HintPath>D:\sifu\BepInEx\interop\InterfacesLibraryAssembly.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="ACTk.Runtime">
       <HintPath>D:\sifu\BepInEx\interop\ACTk.Runtime.dll</HintPath>
       <Private>false</Private>
@@ -87,6 +91,14 @@
     </Reference>
     <Reference Include="UnityEngine.JSONSerializeModule">
       <HintPath>D:\sifu\BepInEx\interop\UnityEngine.JSONSerializeModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.UIModule">
+      <HintPath>D:\sifu\BepInEx\interop\UnityEngine.UIModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.UI">
+      <HintPath>D:\sifu\BepInEx\interop\UnityEngine.UI.dll</HintPath>
       <Private>false</Private>
     </Reference>
   </ItemGroup>

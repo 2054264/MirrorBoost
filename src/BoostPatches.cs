@@ -489,13 +489,36 @@ internal static class HpApply
     }
 }
 
+/// <summary>
+/// 关卡开始：在游戏遍历该单位饰品能力表之前，把配置里勾选的饰品能力先注入进去。
+/// 这是连战里「开局给」类饰品的唯一有效时机——等战斗开始/回合开始的钩子再挂，等级加成、
+/// 开局加 buff 这类一次性结算的东西早就算完了，表现就是勾了不生效。
+/// </summary>
+[HarmonyPatch(typeof(DungeonAbilityDetail_Battle), "OnStageStart",
+    new Type[] { typeof(BattleUnitModel), typeof(BATTLE_EVENT_TIMING) })]
+internal static class Patch_GiftInjectOnStageStart
+{
+    private static int _hits;
+
+    private static void Prefix(BattleUnitModel owner)
+    {
+        try
+        {
+            var n = System.Threading.Interlocked.Increment(ref _hits);
+            if (n <= 12) Diag.Log("gift.direct", $"关卡开始注入 第 {n} 次 单位={BoostUtil.UnitIdOf(owner)}");
+            BoostGiftDirect.EnsureOnUnit(owner);
+        }
+        catch (Exception ex) { Diag.Log("gift.direct", "关卡开始注入异常 " + ex.GetType().Name + ":" + ex.Message); }
+    }
+}
+
 [HarmonyPatch(typeof(BattleObjectManager), "OnBattleStart_Model",
     new Type[] { typeof(BATTLE_EVENT_TIMING) })]
 internal static class Patch_OnBattleStartRound
 {
     private static int _seen;
 
-    private static void Postfix(BattleObjectManager __instance)
+    private static void Postfix(BattleObjectManager __instance, BATTLE_EVENT_TIMING __0)
     {
         // 只登记战斗实例，不再无条件清零（清零时机交给 OnRoundStart 前的 EnsureBattle）
         try
@@ -507,6 +530,20 @@ internal static class Patch_OnBattleStartRound
             Patch_OnRoundStartRound.RememberEnemies(__instance);
             _seen++;
             Diag.Log("battle.start", $"第 {_seen} 次触发 ptr={(long)ptr} round={BoostRound.Round}");
+            /* 兜底入口：EgoGiftManager 自己的 OnBattleStart 万一没被调到，这里再推一次给饰品 */
+            if (_seen <= 3)
+            {
+                try
+                {
+                    var gm = BoostGift.FindManager();
+                    Diag.Log("gift.hit", $"反射取 EgoGiftManager 为空={gm == null}");
+                    if (gm != null) BoostGift.Apply(gm, "战斗开始(兜底)");
+                }
+                catch (Exception ex) { Diag.Log("gift.hit", "取 EgoGiftManager 失败 " + ex.GetType().Name + ":" + ex.Message); }
+            }
+            /* 连战没有游戏自带 EgoGiftManager：走自建原生 manager，先接单位，再派发「战斗开始」相位 */
+            try { BoostGiftDirect.NativeBattleStart(__instance, __0); }
+            catch (Exception ex) { Diag.Log("gift.direct", "战斗开始原生注入异常 " + ex.GetType().Name + ":" + ex.Message); }
         }
         catch { }
     }
@@ -551,6 +588,10 @@ internal static class Patch_OnRoundStartRound
         RememberEnemies(__instance);
         HpApply.ApplyBoth(__instance);
         BoostKeep.Apply(__instance);
+        /* 连战补挂饰品：每波新上场的单位是新对象，每回合开始都补一次。
+           这里在「事件结算前」，只做注入接入；相位派发在 OnRoundStart_Model_After_Event。 */
+        try { BoostGiftDirect.Apply(__instance, "回合开始(注入)"); }
+        catch (Exception ex) { Diag.Log("gift.direct", "回合开始注入异常 " + ex.GetType().Name + ":" + ex.Message); }
         Plugin.Logger?.LogInfo($"[MirrorBoost] 回合 {BoostRound.Round} 开始，当前倍率 ×{BoostRound.Multiply}");
     }
 
@@ -650,5 +691,136 @@ internal static class Patch_ChangeTakeDamage
             Diag.Log("weak.take", $"atk uid={uid} boss={isBoss} {before}->{after} 保留{pct}%");
         }
         catch { }
+    }
+}
+
+
+/* ---------------- 人格等级上限 ---------------- */
+
+/// <summary>
+/// 人格等级上限：Util.GetPersonalityMaxLevel() 是原版对人格等级的硬上限，
+/// 缘分残片这类「给等级」的饰品加的等级会被它钳住 —— 加多少都只顶到上限，
+/// 表现就是「给了等级但上限被锁」。这里把返回值统一放开 level.cap 级（默认 30）。
+/// </summary>
+[HarmonyPatch(typeof(Util), "GetPersonalityMaxLevel", new Type[0])]
+internal static class Patch_PersonalityMaxLevelCap
+{
+    private static int _logged;
+
+    private static void Postfix(ref int __result)
+    {
+        try
+        {
+            int add = BoostConfig.LevelCapAdd;
+            if (add <= 0) return;
+            int origin = __result;
+            __result = origin + add;
+            if (System.Threading.Interlocked.CompareExchange(ref _logged, 1, 0) == 0)
+                Diag.Log("gift.levelcap", $"人格等级上限 {origin} -> {__result}（放开 {add} 级）");
+        }
+        catch { }
+    }
+}
+
+/* ---------------- 原生饰品相位派发（自建 EgoGiftManager） ---------------- */
+/*
+ * 连战里没有游戏自带的 EgoGiftManager，饰品能力挂在单位的饰品能力表里，
+ * 但没人去调它们的生命周期回调 —— 于是「回合开始给 3 层易损」这类效果永远不触发。
+ * 下面这几个补丁把 BattleObjectManager 的原生战斗事件转成 EgoGiftManager 的相位派发，
+ * 全部交给 BoostGiftDirect → BoostNativeGiftManager 处理，实现与原生一致，
+ * 且派发是通用的（哪个饰品实现了哪个相位由它自己的类型决定，不写死 ID 表）。
+ */
+
+/// <summary>关卡开始：接单位 + 派发 OnStageStart（原生实参是 BATTLE_EVENT_TIMING，必须按真实签名打补丁）</summary>
+[HarmonyPatch(typeof(BattleObjectManager), "OnStageStart_Model",
+    new Type[] { typeof(BATTLE_EVENT_TIMING) })]
+internal static class Patch_GiftNativeStageStart
+{
+    private static void Postfix(BattleObjectManager __instance, BATTLE_EVENT_TIMING __0)
+    {
+        try { BoostGiftDirect.NativeStageStart(__instance, __0); }
+        catch (Exception ex) { Diag.Log("gift.native", "关卡开始派发异常 " + ex.GetType().Name + ":" + ex.Message); }
+    }
+}
+
+/// <summary>波次开始：接单位 + 派发 OnWaveStart（连战换波的主要接入点）</summary>
+[HarmonyPatch(typeof(BattleObjectManager), "OnWaveStart",
+    new Type[] { typeof(BATTLE_EVENT_TIMING) })]
+internal static class Patch_GiftNativeWaveStart
+{
+    private static void Postfix(BattleObjectManager __instance, BATTLE_EVENT_TIMING __0)
+    {
+        try { BoostGiftDirect.NativeWaveStart(__instance, __0); }
+        catch (Exception ex) { Diag.Log("gift.native", "波次开始派发异常 " + ex.GetType().Name + ":" + ex.Message); }
+    }
+}
+
+/// <summary>回合开始（事件结算之后）：原生就是在这里给饰品结算，时机必须对齐</summary>
+[HarmonyPatch(typeof(BattleObjectManager), "OnRoundStart_Model_After_Event",
+    new Type[] { typeof(BATTLE_EVENT_TIMING) })]
+internal static class Patch_GiftNativeRoundStartAfterEvent
+{
+    private static void Postfix(BattleObjectManager __instance, BATTLE_EVENT_TIMING __0)
+    {
+        try { BoostGiftDirect.NativeRoundStartAfterEvent(__instance, __0); }
+        catch (Exception ex) { Diag.Log("gift.native", "回合开始派发异常 " + ex.GetType().Name + ":" + ex.Message); }
+    }
+}
+
+/// <summary>回合结束：派发 OnRoundEnd</summary>
+[HarmonyPatch(typeof(BattleObjectManager), "OnRoundEnd",
+    new Type[] { typeof(BATTLE_EVENT_TIMING) })]
+internal static class Patch_GiftNativeRoundEnd
+{
+    private static void Postfix(BattleObjectManager __instance, BATTLE_EVENT_TIMING __0)
+    {
+        try { BoostGiftDirect.NativeRoundEnd(__instance, __0); }
+        catch (Exception ex) { Diag.Log("gift.native", "回合结束派发异常 " + ex.GetType().Name + ":" + ex.Message); }
+    }
+}
+
+/// <summary>关卡结束：派发 OnStageEndCommon（native 收尾都在这一个方法里）</summary>
+[HarmonyPatch(typeof(BattleObjectManager), "OnStageEnd",
+    new Type[] { typeof(bool) })]
+internal static class Patch_GiftNativeStageEnd
+{
+    private static int _hits;
+
+    private static void Postfix(BattleObjectManager __instance, bool __0)
+    {
+        try
+        {
+            var n = System.Threading.Interlocked.Increment(ref _hits);
+            if (n <= 5) Diag.Log("gift.native", $"关卡结束派发 第 {n} 次 实参={__0}");
+            BoostGiftDirect.NativeStageEnd(__instance);
+        }
+        catch (Exception ex) { Diag.Log("gift.native", "关卡结束派发异常 " + ex.GetType().Name + ":" + ex.Message); }
+    }
+}
+
+/// <summary>
+/// 单位入场：连战换波 / 换人上场时，新单位是全新对象，等下一相位再接入会晚一拍。
+/// 这里在 BattleObjectManager.AddUnit 之后立刻把它接到自建原生 manager 上（去重由 manager 保证），
+/// 保证替补上场第一刻饰品就已经在单位的饰品能力表里。
+/// </summary>
+[HarmonyPatch(typeof(BattleObjectManager), "AddUnit")]
+internal static class Patch_GiftNativeAddUnit
+{
+    private static int _hits;
+
+    private static void Postfix(BattleObjectManager __instance, BattleUnitModel __0)
+    {
+        try
+        {
+            if (__0 == null) return;
+            bool attached = BoostGiftDirect.EnsureOnUnit(__0);
+            if (attached)
+            {
+                var n = System.Threading.Interlocked.Increment(ref _hits);
+                if (n <= 20)
+                    Diag.Log("gift.native", $"换人入场即时接入 第 {n} 次 单位={BoostUtil.UnitIdOf(__0)}");
+            }
+        }
+        catch (Exception ex) { Diag.Log("gift.native", "换人入场接入异常 " + ex.GetType().Name + ":" + ex.Message); }
     }
 }
